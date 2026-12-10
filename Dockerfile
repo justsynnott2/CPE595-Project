@@ -1,0 +1,9 @@
+# One container runs the API, the ML model, the scheduler, and the website.
+FROM python:3.13-slim
+WORKDIR /app
+COPY backend/requirements.txt backend/requirements.txt
+RUN pip install --no-cache-dir -r backend/requirements.txt
+COPY . .
+WORKDIR /app/backend
+ENV PYTHONUNBUFFERED=1
+CMD ["sh", "-c", "uvicorn Main:app --host 0.0.0.0 --port ${PORT:-8000}"]
