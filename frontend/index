@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#174c40">
+  <title>CPE 595 · Student Planner</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="src/dates.js"></script>
+  <script defer src="src/data.js"></script>
+  <script defer src="src/app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#assignments">CPE 595</a>
+      <p class="sidebar-label">YOUR WORKSPACE</p>
+      <nav aria-label="Main navigation">
+        <a href="#assignments" data-page="assignments"><span aria-hidden="true">▤</span>Assignments</a>
+        <a href="#calendar" data-page="calendar"><span aria-hidden="true">▦</span>Calendar</a>
+        <a href="#schedule" data-page="schedule"><span aria-hidden="true">◷</span>Study Schedule</a>
+      </nav>
+      <div class="profile"><span class="avatar" id="avatar">ST</span><div><strong id="user-email">Student workspace</strong><small><button type="button" class="link-button" id="logout">Log out</button></small></div></div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar"><span>My workspace <span class="breadcrumb">/ <span id="breadcrumb">Assignments</span></span></span><span class="demo-pill"><span></span> AI estimates · auto-scheduled</span></header>
+      <main id="main" tabindex="-1"></main>
+      <footer>Built for a more balanced semester.<span>AI-Powered Student Planner · CPE 595</span></footer>
+    </div>
+  </div>
+  <div id="auth-screen" hidden>
+    <form id="auth-form" class="auth-card" novalidate>
+      <span class="eyebrow">AI-POWERED STUDENT PLANNER</span>
+      <h1 id="auth-title">Welcome back</h1>
+      <p class="muted">Track assignments, get AI study-time estimates, and let the planner build your study schedule.</p>
+      <label>Email<input name="email" type="email" required autocomplete="username" placeholder="you@stevens.edu"></label>
+      <label>Password<input name="password" type="password" required minlength="6" autocomplete="current-password" placeholder="At least 6 characters"></label>
+      <p id="auth-error" class="error-text" role="alert"></p>
+      <button type="submit" class="button primary" id="auth-submit">Log in</button>
+      <p class="auth-switch"><span id="auth-switch-text">New here?</span> <button type="button" class="link-button" id="auth-switch">Create an account</button></p>
+      <p class="auth-demo muted">Demo account: <strong>demo@student.edu</strong> / <strong>demo1234</strong> <button type="button" class="link-button" id="auth-fill-demo">Use it</button></p>
+    </form>
+  </div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="assignment-dialog" aria-labelledby="form-title">
+    <form id="assignment-form">
+      <div class="dialog-heading"><div><span class="eyebrow">MAKE A PLAN</span><h2 id="form-title">New assignment</h2></div><button type="button" class="icon-button" data-close aria-label="Close assignment form">×</button></div>
+      <input type="hidden" name="id">
+      <label>Assignment title<input name="title" required maxlength="120" placeholder="e.g. Neural networks problem set"></label>
+      <label>Course<input name="course" required maxlength="60" placeholder="e.g. CPE 595"></label>
+      <div class="form-grid"><label>Type<select name="type"><option>Homework</option><option>Lab</option><option>Reading</option><option>Exam</option><option>Project</option></select></label><label>Difficulty<select name="difficulty"><option>Easy</option><option selected>Medium</option><option>Hard</option></select></label></div>
+      <div class="form-grid"><label>Due date<input type="date" name="due_date" required></label><label>Status<select name="status"><option>Not Started</option><option>In Progress</option><option>Done</option></select></label></div>
+      <label>Actual study hours <span class="muted">(optional)</span><input name="actual_hrs" type="number" min="0" max="1000" step="0.25" placeholder="Not recorded"></label>
+      <p id="form-error" class="error-text" role="alert"></p>
+      <div class="dialog-actions"><button type="button" class="button secondary" data-close>Cancel</button><button type="submit" class="button primary" id="save-button">Save assignment</button></div>
+    </form>
+  </dialog>
+  <dialog id="delete-dialog" aria-labelledby="delete-title"><form method="dialog"><span class="eyebrow">REMOVE ASSIGNMENT</span><h2 id="delete-title">Delete this assignment?</h2><p id="delete-description"></p><p class="muted">Its study sessions will also be removed. This cannot be undone.</p><p id="delete-error" class="error-text" role="alert"></p><div class="dialog-actions"><button class="button secondary" value="cancel">Cancel</button><button type="button" id="confirm-delete" class="button danger">Delete assignment</button></div></form></dialog>
+  <dialog id="commitment-dialog" aria-labelledby="commitment-title">
+    <form id="commitment-form">
+      <div class="dialog-heading"><div><span class="eyebrow">WEEKLY COMMITMENT</span><h2 id="commitment-title">Add a class, job, or other fixed time</h2></div><button type="button" class="icon-button" data-close-commitment aria-label="Close commitment form">×</button></div>
+      <label>Title<input name="title" required maxlength="120" placeholder="e.g. CPE 595 lecture"></label>
+      <label>Day<select name="day_of_week"><option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option><option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option><option value="6">Sunday</option></select></label>
+      <div class="form-grid"><label>Start<input type="time" name="start_time" required value="10:00"></label><label>End<input type="time" name="end_time" required value="11:30"></label></div>
+      <p class="muted">The planner will not put study sessions in this time.</p>
+      <p id="commitment-error" class="error-text" role="alert"></p>
+      <div class="dialog-actions"><button type="button" class="button secondary" data-close-commitment>Cancel</button><button type="submit" class="button primary" id="commitment-save">Save commitment</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
