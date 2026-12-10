@@ -1,4 +1,3 @@
-[README.md](https://github.com/user-attachments/files/36183386/README.md)
 # Backend
 
 ## 1. Purpose
