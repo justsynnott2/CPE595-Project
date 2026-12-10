@@ -1,4 +1,4 @@
-[README.md](https://github.com/user-attachments/files/36184115/README.md)
+
 # CPE595 Project
 AI-powered student planner that tracks assignments, predicts study time with machine learning, and auto-generates study schedules.
 
