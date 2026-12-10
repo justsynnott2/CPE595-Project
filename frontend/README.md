@@ -1,4 +1,3 @@
-[README.md](https://github.com/user-attachments/files/36183968/README.md)
 # CPE 595 · AI-Powered Student Planner frontend
 
 A responsive, dependency-free frontend using plain JavaScript, HTML, and CSS, with no build step. It talks to the FastAPI backend in `backend/`.
