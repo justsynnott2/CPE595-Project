@@ -1,6 +1,6 @@
-numpy
-pandas
+# Everything: the web app plus notebooks and tests.
+-r backend/requirements.txt
 matplotlib
-scikit-learn==1.9.1
 jupyter
 pytest
+httpx
