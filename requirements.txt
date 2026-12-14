@@ -1,0 +1,6 @@
+# Everything: the web app plus notebooks and tests.
+-r backend/requirements.txt
+matplotlib
+jupyter
+pytest
+httpx
