@@ -4,7 +4,7 @@
   const dialog = document.querySelector('#assignment-dialog');
   const form = document.querySelector('#assignment-form');
   const deleteDialog = document.querySelector('#delete-dialog');
-  const state = { data: null, page: 'assignments', week: D.monday(new Date()), search: '', status: '', course: '', selectedDate: null, pendingDelete: null, busy: false };
+  const state = { data: null, page: 'overview', week: D.monday(new Date()), search: '', status: '', course: '', selectedDate: null, pendingDelete: null, busy: false };
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const hours = n => `${Number(n.toFixed(2))}h`;
   const statuses = ['Not Started', 'In Progress', 'Done'];
@@ -20,6 +20,68 @@
     const weekEnd = D.key(D.add(D.monday(new Date()), 6)), weekStart = D.key(D.monday(new Date()));
     const cards = [ ['Open assignments', open.length, 'A little progress goes a long way', '▤'], ['Due this week', open.filter(a => a.due_date >= weekStart && a.due_date <= weekEnd).length, 'Keep your next deadlines in sight', '↗'], ['Completed', assignments.filter(a => a.status === 'Done').length, 'One step closer to your goals', '✓'] ];
     return `<div class="stats">${cards.map(([label, value, note, icon]) => `<div class="stat"><div><span>${label}</span><strong>${value}</strong><small>${note}</small></div><span class="stat-icon" aria-hidden="true">${icon}</span></div>`).join('')}</div>`;
+  }
+  function overviewPage() {
+    const now = new Date();
+    const today = D.key(now);
+    const lastDay = D.key(D.add(now, 6));
+    const { assignments, user, at_risk: risks } = state.data;
+    const active = assignments.filter(a => a.status !== 'Done');
+    const completed = assignments.length - active.length;
+    const completion = assignments.length ? Math.round(100 * completed / assignments.length) : 0;
+    const upcoming = active.filter(a => a.due_date >= today)
+      .sort((a, b) => a.due_date.localeCompare(b.due_date) || a.id - b.id);
+    const estimated = active.filter(a => a.ai_prediction_hrs != null);
+    const missing = active.length - estimated.length;
+    const remaining = estimated.reduce((sum, a) => sum + Math.max(0, a.ai_prediction_hrs - (a.actual_hrs ?? 0)), 0);
+    const cards = [
+      ['Active assignments', active.length, '▤'],
+      ['Due in the next 7 days', upcoming.filter(a => a.due_date <= lastDay).length, '↗'],
+      ['Remaining estimated study time', missing && !estimated.length ? '—' : hours(remaining), '◷', missing ? `${missing} without an estimate` : ''],
+      ['At-risk assignments', risks.length, '!']
+    ];
+    const blocks = activeBlocks();
+    const week = D.monday(now);
+    const days = Array.from({ length: 7 }, (_, index) => {
+      const date = D.add(week, index);
+      const total = blocks.filter(block => block.date === D.key(date)).reduce((sum, block) => sum + D.duration(block), 0);
+      return { label: D.format(date, { weekday: 'short' }), total };
+    });
+    const peak = Math.max(1, ...days.map(day => day.total));
+    const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const todaySessions = blocks.filter(block => block.date === today && block.end_time > currentTime)
+      .sort((a, b) => a.start_time.localeCompare(b.start_time));
+    const assignmentById = new Map(active.map(a => [a.id, a]));
+    const assignmentLink = a => `<button class="assignment-title" data-edit="${a.id}">${escape(a.title)}</button><small class="muted">${escape(a.course)}</small>`;
+
+    return heading('Overview', `Welcome, ${escape(user.email)}.`) +
+      `<div class="stats overview-stats">${cards.map(([label, value, icon, note]) => `<div class="stat"><div><span>${label}</span><strong>${value}</strong>${note ? `<p class="overview-estimate-note">${note}</p>` : ''}</div><span class="stat-icon" aria-hidden="true">${icon}</span></div>`).join('')}</div>
+      <div class="overview-grid">
+        <section class="panel overview-panel">
+          <h2>Upcoming assignments</h2>
+          ${upcoming.length ? `<ul class="overview-list">${upcoming.map(a => `<li><div>${assignmentLink(a)}</div><time datetime="${a.due_date}">${D.format(a.due_date)}</time></li>`).join('')}</ul>` : '<p class="muted">No upcoming assignments.</p>'}
+        </section>
+        <section class="panel overview-panel">
+          <h2>Weekly study workload</h2>
+          <p class="muted">${D.format(week)} – ${D.format(D.add(week, 6))} · Planned study hours</p>
+          <ul class="workload-chart" aria-label="Planned study hours by day">
+            ${days.map(day => `<li><span>${day.label}</span><span class="workload-track" aria-hidden="true"><span style="width: ${100 * day.total / peak}%"></span></span><strong>${hours(day.total)}</strong></li>`).join('')}
+          </ul>
+          ${days.every(day => day.total === 0) ? '<p class="muted">No study sessions scheduled this week.</p>' : ''}
+        </section>
+        <section class="panel overview-panel">
+          <h2>Assignment completion</h2>
+          ${assignments.length ? `<label class="overview-completion">${completed} of ${assignments.length} completed (${completion}%)<progress value="${completed}" max="${assignments.length}"></progress></label>` : '<p class="muted">Add an assignment to start tracking completion.</p>'}
+        </section>
+        <section class="panel overview-panel">
+          <h2>Today's study sessions</h2>
+          ${todaySessions.length ? `<ul class="overview-list">${todaySessions.map(block => `<li><div>${assignmentLink(assignmentById.get(block.assignment_id))}</div><span>${block.start_time}–${block.end_time}${block.start_time <= currentTime ? '<small>In progress</small>' : ''}</span></li>`).join('')}</ul>` : '<p class="muted">No study sessions left today.</p>'}
+        </section>
+        <section class="panel overview-panel overview-risk">
+          <h2>At-risk assignments</h2>
+          ${risks.length ? `<ul class="overview-list">${risks.map(risk => `<li><button class="assignment-title" data-edit="${risk.assignment_id}">${escape(risk.title)}</button><span>${hours(risk.hours_short)} short</span></li>`).join('')}</ul>` : '<p class="muted">The scheduler flagged no assignments.</p>'}
+        </section>
+      </div>`;
   }
   function assignmentRows() {
     const filtered = state.data.assignments.filter(a => (!state.search || `${a.title} ${a.course}`.toLowerCase().includes(state.search.toLowerCase())) && (!state.status || a.status === state.status) && (!state.course || a.course === state.course)).sort((a, b) => a.due_date.localeCompare(b.due_date) || a.id - b.id);
@@ -64,9 +126,9 @@
   }
   function render() {
     document.querySelectorAll('[data-page]').forEach(a => { const active = a.dataset.page === state.page; a.classList.toggle('active', active); if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-    document.querySelector('#breadcrumb').textContent = { assignments: 'Assignments', calendar: 'Calendar', schedule: 'Study Schedule' }[state.page];
+    document.querySelector('#breadcrumb').textContent = { overview: 'Overview', assignments: 'Assignments', calendar: 'Calendar', schedule: 'Study Schedule' }[state.page];
     if (!state.data) return;
-    main.innerHTML = ({ assignments: assignmentsPage, calendar: calendarPage, schedule: schedulePage })[state.page]() + `<div class="demo-tools"><span>Your data is saved to your account.</span><button class="button subtle small" data-reset>Load sample semester</button></div>`;
+    main.innerHTML = ({ overview: overviewPage, assignments: assignmentsPage, calendar: calendarPage, schedule: schedulePage })[state.page]() + `<div class="demo-tools"><span>Your data is saved to your account.</span><button class="button subtle small" data-reset>Load sample semester</button></div>`;
     main.setAttribute('aria-busy', 'false');
   }
   async function load(reset = false) {
@@ -85,7 +147,7 @@
     document.querySelector('#form-error').textContent = '';
     dialog.showModal();
   }
-  function route() { state.page = ['assignments', 'calendar', 'schedule'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'assignments'; render(); }
+  function route() { state.page = ['overview', 'assignments', 'calendar', 'schedule'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview'; render(); }
   window.addEventListener('hashchange', route);
   main.addEventListener('click', async event => {
     const target = event.target.closest('button');
