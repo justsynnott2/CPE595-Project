@@ -46,12 +46,33 @@
 .analytics-bar.predicted .workload-track > span { background: #84966b; }
 .analytics-bar.status-bar .workload-track > span { background: #617b51; }
 .analytics-insights p + p { margin-top: 10px; }
+.model-wide { grid-column: 1 / -1; }
+.model-grid p + p { margin-top: 10px; }
+.model-facts { margin: 12px 0; font-size: 13px; }
+.model-facts div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 12px; border-top: 1px solid var(--border); padding: 8px 0; }
+.model-facts dt, .model-metrics dt { font-weight: 600; }
+.model-facts dd, .model-metrics dd { margin: 0; }
+.model-metrics, .model-flow { display: grid; gap: 12px; margin: 14px 0; }
+.model-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.model-metrics > div, .model-flow > li { padding: 13px; border: 1px solid var(--border); border-radius: 7px; background: #f0f2ea; }
+.model-metrics strong { display: block; margin: 5px 0; color: var(--green); font-size: 22px; }
+.model-flow { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 22px; padding: 0; list-style: none; }
+.model-flow > li { position: relative; }
+.model-flow h3 { margin-bottom: 6px; }
+.model-flow > li + li::before { content: ''; position: absolute; top: 50%; left: -18px; width: 7px; height: 7px; border: solid var(--green); border-width: 2px 2px 0 0; transform: translateY(-50%) rotate(45deg); }
+.model-limitations { margin: 10px 0 0; padding-left: 20px; font-size: 13px; line-height: 1.6; }
+.model-limitations li + li { margin-top: 7px; }
 @media (max-width: 1150px) {
   .overview-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 1050px) {
+  .model-flow { grid-template-columns: minmax(0, 1fr); }
+  .model-flow > li + li::before { top: -18px; left: 50%; transform: translateX(-50%) rotate(135deg); }
 }
 @media (max-width: 760px) {
   .overview-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .overview-panel { padding: 17px; }
+  .model-metrics { grid-template-columns: minmax(0, 1fr); }
   .sidebar nav { flex-wrap: wrap; }
   .sidebar nav a { flex: 1 0 auto; }
 }

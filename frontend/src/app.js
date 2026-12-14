@@ -151,6 +151,60 @@
         </section>
       </div>`;
   }
+  function modelPage() {
+    // Held-out test metrics from ml/models/model_meta.json, rounded to three decimals.
+    // Cross-checked against the selected log_linear row in ml/models/results.csv.
+    const metrics = [
+      ['R² score', '0.837', 'The model explains about 84% of the variation in study hours on the synthetic test set. A score of 1 means a perfect fit.'],
+      ['Mean absolute error (MAE)', '1.668 hours', 'The average size of the gap between a prediction and the simulated study time, regardless of which is larger.'],
+      ['Root mean squared error (RMSE)', '3.041 hours', 'A measure of prediction error that gives larger misses more weight.']
+    ];
+    return heading('About the AI Model', 'How assignment details turn into a study-time estimate and a schedule.') +
+      `<div class="overview-grid model-grid">
+        <section class="panel overview-panel">
+          <h2>Study-time prediction model</h2>
+          <dl class="model-facts">
+            <div><dt>Name and type</dt><dd><code>log_linear</code> · Log-linear regression</dd></div>
+            <div><dt>Machine learning framework</dt><dd>scikit-learn</dd></div>
+            <div><dt>Inputs</dt><dd>Course, assignment type, and difficulty</dd></div>
+            <div><dt>Output</dt><dd>Estimated total study hours for one assignment, rounded to the nearest quarter hour with a quarter-hour minimum</dd></div>
+          </dl>
+          <p>Machine learning lets the planner estimate a starting workload from patterns across assignment categories. This model learns those patterns on a logarithmic scale and converts its estimate back to hours.</p>
+        </section>
+        <section class="panel overview-panel">
+          <h2>Training data</h2>
+          <p>The checked-in dataset contains 1,373 simulated assignments for 50 synthetic students. The generator varies study time by course, assignment type, difficulty, and simulated student pace, with some random variation.</p>
+          <p>Training and testing used separate groups of students. The training script held out 20% of simulated students for the test set.</p>
+        </section>
+        <section class="panel overview-panel model-wide">
+          <h2>Model performance on the synthetic test set</h2>
+          <dl class="model-metrics">
+            ${metrics.map(([label, score, description]) => `<div><dt>${label}</dt><dd><strong>${score}</strong><p>${description}</p></dd></div>`).join('')}
+          </dl>
+          <p class="muted">Source: <code>ml/models/model_meta.json</code>, rounded to three decimals and checked against the selected <code>log_linear</code> row in <code>ml/models/results.csv</code>. These are test-set scores for the checked-in model.</p>
+        </section>
+        <section class="panel overview-panel model-wide">
+          <h2>From assignment to study schedule</h2>
+          <ol class="model-flow">
+            <li><h3>Assignment inputs</h3><p>Course, assignment type, and difficulty.</p></li>
+            <li><h3>Preprocessing</h3><p>Convert each category into numeric indicators the model can read.</p></li>
+            <li><h3>ML prediction</h3><p>Estimate the total hours the assignment will take.</p></li>
+            <li><h3>Scheduling algorithm</h3><p>Use the estimate minus logged hours. Fit the remaining work around commitments, giving earlier deadlines priority.</p></li>
+            <li><h3>Your study schedule</h3><p>See dated study sessions and warnings when work won’t fit before a deadline.</p></li>
+          </ol>
+          <p>The model estimates <strong>how much time</strong> an assignment may take. The scheduler applies rules to decide <strong>when to study</strong>, using your deadlines, weekly commitments, and progress.</p>
+        </section>
+        <section class="panel overview-panel model-wide">
+          <h2>Model limitations</h2>
+          <ul class="model-limitations">
+            <li>The model learned from simulated data and was evaluated on simulated data. Its test scores describe performance on that dataset. Real study times can differ.</li>
+            <li>Use predictions as starting estimates. Your pace and the demands of an individual assignment can change how much time you need.</li>
+            <li>Logging actual hours updates scheduling and your <a href="#analytics">personal analytics</a>. Predictions continue to use the saved model. Training runs separately.</li>
+            <li>Personal analytics compare predictions with your logged time on completed assignments that have both values. The test metrics above summarize the original synthetic evaluation.</li>
+          </ul>
+        </section>
+      </div>`;
+  }
   function studyProgress(a) {
     const predicted = a.ai_prediction_hrs;
     const logged = a.actual_hrs;
@@ -210,9 +264,9 @@
   }
   function render() {
     document.querySelectorAll('[data-page]').forEach(a => { const active = a.dataset.page === state.page; a.classList.toggle('active', active); if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-    document.querySelector('#breadcrumb').textContent = { overview: 'Overview', assignments: 'Assignments', calendar: 'Calendar', schedule: 'Study Schedule', analytics: 'Analytics' }[state.page];
+    document.querySelector('#breadcrumb').textContent = { overview: 'Overview', assignments: 'Assignments', calendar: 'Calendar', schedule: 'Study Schedule', analytics: 'Analytics', 'ai-model': 'About the AI Model' }[state.page];
     if (!state.data) return;
-    main.innerHTML = ({ overview: overviewPage, assignments: assignmentsPage, calendar: calendarPage, schedule: schedulePage, analytics: analyticsPage })[state.page]() + `<div class="demo-tools"><span>Your data is saved to your account.</span><button class="button subtle small" data-reset>Load sample semester</button></div>`;
+    main.innerHTML = ({ overview: overviewPage, assignments: assignmentsPage, calendar: calendarPage, schedule: schedulePage, analytics: analyticsPage, 'ai-model': modelPage })[state.page]() + `<div class="demo-tools"><span>Your data is saved to your account.</span><button class="button subtle small" data-reset>Load sample semester</button></div>`;
     main.setAttribute('aria-busy', 'false');
   }
   async function load(reset = false) {
@@ -232,7 +286,7 @@
     dialog.showModal();
     if (focusHours) form.elements.actual_hrs.focus();
   }
-  function route() { state.page = ['overview', 'assignments', 'calendar', 'schedule', 'analytics'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview'; render(); }
+  function route() { state.page = ['overview', 'assignments', 'calendar', 'schedule', 'analytics', 'ai-model'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview'; render(); }
   window.addEventListener('hashchange', route);
   main.addEventListener('click', async event => {
     const target = event.target.closest('button');
