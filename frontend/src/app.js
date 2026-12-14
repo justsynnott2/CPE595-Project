@@ -4,7 +4,7 @@
   const dialog = document.querySelector('#assignment-dialog');
   const form = document.querySelector('#assignment-form');
   const deleteDialog = document.querySelector('#delete-dialog');
-  const state = { data: null, page: 'overview', week: D.monday(new Date()), search: '', status: '', course: '', selectedDate: null, pendingDelete: null, busy: false };
+  const state = { data: null, page: 'overview', week: D.monday(new Date()), search: '', status: '', course: '', analyticsCourse: '', selectedDate: null, pendingDelete: null, busy: false };
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const hours = n => `${Number(n.toFixed(2))}h`;
   const remainingHours = assignment => assignment.ai_prediction_hrs == null ? null :
@@ -85,6 +85,72 @@
         </section>
       </div>`;
   }
+  function analyticsBar(value, peak, label, kind = '') {
+    return `<div class="analytics-bar ${kind}"><span class="analytics-bar-label">${label}</span><span class="workload-track" aria-hidden="true"><span style="width: ${100 * value / peak}%"></span></span><strong>${kind === 'status-bar' ? value : hours(value)}</strong></div>`;
+  }
+  function analyticsPage() {
+    const all = state.data.assignments;
+    const courses = [...new Set(all.map(a => a.course))].sort((a, b) => a.localeCompare(b));
+    if (!courses.includes(state.analyticsCourse)) state.analyticsCourse = '';
+    const assignments = all.filter(a => !state.analyticsCourse || a.course === state.analyticsCourse);
+    const completed = assignments.filter(a => a.status === 'Done');
+    const validHours = value => Number.isFinite(value) && value >= 0;
+    const pairs = completed.filter(a => validHours(a.ai_prediction_hrs) && validHours(a.actual_hrs))
+      .sort((a, b) => a.due_date.localeCompare(b.due_date) || a.id - b.id);
+    const totals = { predicted: 0, actual: 0, absoluteError: 0 };
+    let comparisonPeak = 0;
+    for (const a of pairs) {
+      totals.predicted += a.ai_prediction_hrs;
+      totals.actual += a.actual_hrs;
+      totals.absoluteError += Math.abs(a.ai_prediction_hrs - a.actual_hrs);
+      comparisonPeak = Math.max(comparisonPeak, a.ai_prediction_hrs, a.actual_hrs);
+    }
+    const count = pairs.length;
+    const mae = count ? hours(totals.absoluteError / count) : '—';
+    const bias = count ? (totals.predicted - totals.actual) / count : 0;
+    const tendency = hours(Math.abs(bias)) === '0h' ? 'Predicted and actual hours were equal on average to two decimal places.' :
+      `The model ${bias > 0 ? 'overestimated' : 'underestimated'} your study time by ${hours(Math.abs(bias))} per assignment on average.`;
+    const byCourse = new Map();
+    const completion = new Map(statuses.map(status => [status, 0]));
+    for (const a of assignments) {
+      completion.set(a.status, completion.get(a.status) + 1);
+      if (validHours(a.actual_hrs)) byCourse.set(a.course, (byCourse.get(a.course) ?? 0) + a.actual_hrs);
+    }
+    const courseTotals = [...byCourse].sort(([nameA, totalA], [nameB, totalB]) => totalB - totalA || nameA.localeCompare(nameB));
+    const coursePeak = courseTotals[0]?.[1] || 1;
+    const stats = [
+      ['AI-predicted study time', count ? hours(totals.predicted) : '—', 'Evaluated assignments'],
+      ['Actual study time', count ? hours(totals.actual) : '—', 'Evaluated assignments'],
+      ['Completed assignments', completed.length],
+      ['Personal mean absolute error', mae]
+    ];
+    const courseFilter = `<label class="analytics-filter" for="analytics-course">Course<select id="analytics-course"><option value="">All courses</option>${courses.map(course => `<option value="${escape(course)}"${course === state.analyticsCourse ? ' selected' : ''}>${escape(course)}</option>`).join('')}</select></label>`;
+    return heading('Analytics', 'Compare AI study-time estimates with the hours you’ve logged.', courseFilter) +
+      `<div class="stats overview-stats analytics-stats">${stats.map(([label, value, scope]) => `<div class="stat"><div><span>${label}</span><strong>${value}</strong>${scope ? `<small>${scope}</small>` : ''}</div></div>`).join('')}</div>
+      <div class="overview-grid">
+        <section class="panel overview-panel analytics-wide">
+          <h2>Predicted vs. actual study time</h2>
+          ${count ? `<p class="muted">Completed assignments with both values recorded. Bars share the same scale.</p>
+          <ul class="analytics-comparison">${pairs.map(a => `<li><div><button class="assignment-title" data-edit="${a.id}">${escape(a.title)}</button><small class="muted">${escape(a.course)}</small></div>
+            ${analyticsBar(a.ai_prediction_hrs, comparisonPeak || 1, 'Predicted', 'predicted')}
+            ${analyticsBar(a.actual_hrs, comparisonPeak || 1, 'Actual')}</li>`).join('')}</ul>` : '<p class="muted">Complete an assignment with an AI estimate and log its actual hours to see a comparison.</p>'}
+        </section>
+        <section class="panel overview-panel">
+          <h2>Actual study time by course</h2>
+          ${courseTotals.length ? `<p class="muted">Includes logged hours from assignments in every status.</p><ul class="analytics-bars">${courseTotals.map(([course, total]) => `<li>${analyticsBar(total, coursePeak, escape(course))}</li>`).join('')}</ul>` : '<p class="muted">No study hours recorded for the selected courses.</p>'}
+        </section>
+        <section class="panel overview-panel">
+          <h2>Assignment status breakdown</h2>
+          ${assignments.length ? `<ul class="analytics-bars">${statuses.map(status => `<li>${analyticsBar(completion.get(status), assignments.length, status, 'status-bar')}</li>`).join('')}</ul>` : '<p class="muted">No assignments for the selected courses.</p>'}
+        </section>
+        <section class="panel overview-panel analytics-wide analytics-insights">
+          <h2>Prediction insights</h2>
+          <p><strong>${count} of ${completed.length} completed assignments evaluated.</strong> Evaluation includes assignments with both a prediction and logged hours.</p>
+          <p>${count ? `Your predictions differed from logged study time by ${mae} per assignment on average (MAE). ${tendency}` : 'Personal prediction error and bias are unavailable until there is a completed assignment with both values.'}</p>
+          <p class="muted">These figures measure predictions against your logged hours. The model’s training and test metrics come from its original synthetic dataset. The planner uses your logs for scheduling and uses the pre-trained model for predictions.</p>
+        </section>
+      </div>`;
+  }
   function studyProgress(a) {
     const predicted = a.ai_prediction_hrs;
     const logged = a.actual_hrs;
@@ -144,9 +210,9 @@
   }
   function render() {
     document.querySelectorAll('[data-page]').forEach(a => { const active = a.dataset.page === state.page; a.classList.toggle('active', active); if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-    document.querySelector('#breadcrumb').textContent = { overview: 'Overview', assignments: 'Assignments', calendar: 'Calendar', schedule: 'Study Schedule' }[state.page];
+    document.querySelector('#breadcrumb').textContent = { overview: 'Overview', assignments: 'Assignments', calendar: 'Calendar', schedule: 'Study Schedule', analytics: 'Analytics' }[state.page];
     if (!state.data) return;
-    main.innerHTML = ({ overview: overviewPage, assignments: assignmentsPage, calendar: calendarPage, schedule: schedulePage })[state.page]() + `<div class="demo-tools"><span>Your data is saved to your account.</span><button class="button subtle small" data-reset>Load sample semester</button></div>`;
+    main.innerHTML = ({ overview: overviewPage, assignments: assignmentsPage, calendar: calendarPage, schedule: schedulePage, analytics: analyticsPage })[state.page]() + `<div class="demo-tools"><span>Your data is saved to your account.</span><button class="button subtle small" data-reset>Load sample semester</button></div>`;
     main.setAttribute('aria-busy', 'false');
   }
   async function load(reset = false) {
@@ -166,7 +232,7 @@
     dialog.showModal();
     if (focusHours) form.elements.actual_hrs.focus();
   }
-  function route() { state.page = ['overview', 'assignments', 'calendar', 'schedule'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview'; render(); }
+  function route() { state.page = ['overview', 'assignments', 'calendar', 'schedule', 'analytics'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview'; render(); }
   window.addEventListener('hashchange', route);
   main.addEventListener('click', async event => {
     const target = event.target.closest('button');
@@ -189,6 +255,11 @@
   main.addEventListener('input', event => { if (event.target.id === 'search') { state.search = event.target.value; document.querySelector('#assignment-results').innerHTML = assignmentRows(); } });
   main.addEventListener('change', async event => {
     const target = event.target;
+    if (target.id === 'analytics-course') {
+      state.analyticsCourse = target.value;
+      render();
+      document.querySelector('#analytics-course').focus();
+    }
     if (target.id === 'course-filter' || target.id === 'status-filter') { state[target.id === 'course-filter' ? 'course' : 'status'] = target.value; render(); }
     if (target.hasAttribute('data-status-id')) {
       if (state.busy) { render(); return; }
@@ -228,6 +299,7 @@
   let registering = false;
   function showAuth(message = '') {
     state.data = null;
+    state.analyticsCourse = '';
     main.innerHTML = '';
     authScreen.hidden = false;
     document.querySelector('#auth-error').textContent = message;
