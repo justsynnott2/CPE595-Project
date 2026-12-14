@@ -25,6 +25,14 @@
 .workload-track > span { display: block; background: var(--green); border-radius: inherit; height: 100%; }
 .overview-completion { display: block; font-size: 13px; }
 .overview-completion progress { display: block; width: 100%; height: 16px; margin-top: 8px; accent-color: var(--green); }
+.study-progress { min-width: 140px; max-width: 220px; }
+.study-progress dl { display: grid; gap: 4px; margin: 0 0 7px; }
+.study-progress dl div { display: flex; justify-content: space-between; gap: 8px; }
+.study-progress dt { color: #58665d; }
+.study-progress dd { margin: 0; font-weight: 600; }
+.study-progress progress { display: block; width: 100%; height: 12px; accent-color: var(--green); }
+.study-progress small { margin-top: 4px; color: #58665d; }
+.study-progress .link-button { display: inline-block; margin-top: 6px; padding-block: 4px; }
 @media (max-width: 1150px) {
   .overview-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

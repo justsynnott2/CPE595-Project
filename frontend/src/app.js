@@ -7,6 +7,8 @@
   const state = { data: null, page: 'overview', week: D.monday(new Date()), search: '', status: '', course: '', selectedDate: null, pendingDelete: null, busy: false };
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const hours = n => `${Number(n.toFixed(2))}h`;
+  const remainingHours = assignment => assignment.ai_prediction_hrs == null ? null :
+    assignment.status === 'Done' ? 0 : Math.max(0, assignment.ai_prediction_hrs - (assignment.actual_hrs ?? 0));
   const statuses = ['Not Started', 'In Progress', 'Done'];
   const statusClass = s => s === 'Done' ? 'done' : s === 'In Progress' ? 'progress' : 'not-started';
   const activeBlocks = () => state.data.study_blocks.filter(b => state.data.assignments.some(a => a.id === b.assignment_id && a.status !== 'Done'));
@@ -33,7 +35,7 @@
       .sort((a, b) => a.due_date.localeCompare(b.due_date) || a.id - b.id);
     const estimated = active.filter(a => a.ai_prediction_hrs != null);
     const missing = active.length - estimated.length;
-    const remaining = estimated.reduce((sum, a) => sum + Math.max(0, a.ai_prediction_hrs - (a.actual_hrs ?? 0)), 0);
+    const remaining = estimated.reduce((sum, a) => sum + remainingHours(a), 0);
     const cards = [
       ['Active assignments', active.length, '▤'],
       ['Due in the next 7 days', upcoming.filter(a => a.due_date <= lastDay).length, '↗'],
@@ -83,12 +85,28 @@
         </section>
       </div>`;
   }
+  function studyProgress(a) {
+    const predicted = a.ai_prediction_hrs;
+    const logged = a.actual_hrs;
+    const remaining = remainingHours(a);
+    const over = predicted != null && logged != null && logged > predicted;
+    return `<div class="study-progress">
+      <dl>
+        <div><dt>AI predicted</dt><dd>${predicted == null ? 'Unavailable' : hours(predicted)}</dd></div>
+        <div><dt>Logged</dt><dd>${logged == null ? 'Not recorded' : hours(logged)}</dd></div>
+        <div><dt>Est. remaining</dt><dd>${remaining == null ? 'Unavailable' : hours(remaining)}</dd></div>
+      </dl>
+      ${predicted > 0 ? `<progress value="${Math.min(logged ?? 0, predicted)}" max="${predicted}" aria-label="Logged study hours against AI prediction for ${escape(a.title)}" aria-valuetext="${logged == null ? 'No hours recorded' : `${hours(logged)} logged of ${hours(predicted)} predicted`}"></progress>` : ''}
+      ${over ? `<small>${hours(logged - predicted)} over estimate</small>` : ''}
+      <button type="button" class="link-button" data-log-hours="${a.id}" aria-label="Update study hours for ${escape(a.title)}">Update hours</button>
+    </div>`;
+  }
   function assignmentRows() {
     const filtered = state.data.assignments.filter(a => (!state.search || `${a.title} ${a.course}`.toLowerCase().includes(state.search.toLowerCase())) && (!state.status || a.status === state.status) && (!state.course || a.course === state.course)).sort((a, b) => a.due_date.localeCompare(b.due_date) || a.id - b.id);
     if (!filtered.length) return empty('A clear desk, a clear mind.', state.data.assignments.length ? 'No assignments match your filters. Try another search or clear the filters.' : 'Add your first assignment to start planning your week.');
-    return `<div class="table-scroll"><table><thead><tr><th>Assignment</th><th>Due date</th><th>Difficulty</th><th>Est. study time</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>${filtered.map(a => {
+    return `<div class="table-scroll"><table><thead><tr><th>Assignment</th><th>Due date</th><th>Difficulty</th><th>Study progress</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>${filtered.map(a => {
       const overdue = a.status !== 'Done' && a.due_date < D.key(new Date());
-      return `<tr><td><button class="assignment-title" data-edit="${a.id}">${escape(a.title)}</button><div class="assignment-meta"><span class="course-tag">${escape(a.course)}</span><span>${escape(a.type)}</span></div></td><td><span class="${overdue ? 'overdue' : ''}">${D.format(a.due_date, { month: 'short', day: 'numeric', year: 'numeric' })}</span>${overdue ? '<small class="overdue">Overdue</small>' : ''}</td><td><span class="difficulty ${a.difficulty.toLowerCase()}"><i></i>${a.difficulty}</span></td><td>${a.ai_prediction_hrs === null ? '<span class="muted">Not estimated</span>' : `<strong class="estimate">${hours(a.ai_prediction_hrs)}</strong><small class="ai-note">AI estimate${a.actual_hrs ? ` · ${hours(a.actual_hrs)} done` : ''}</small>`}</td><td><label class="sr-only" for="status-${a.id}">Status for ${escape(a.title)}</label><select id="status-${a.id}" class="status-select ${statusClass(a.status)}" data-status-id="${a.id}">${statuses.map(s => `<option${s === a.status ? ' selected' : ''}>${s}</option>`).join('')}</select></td><td><div class="row-actions"><button class="icon-button" data-edit="${a.id}" aria-label="Edit ${escape(a.title)}">✎</button><button class="icon-button delete-action" data-delete="${a.id}" aria-label="Delete ${escape(a.title)}">×</button></div></td></tr>`;
+      return `<tr><td><button class="assignment-title" data-edit="${a.id}">${escape(a.title)}</button><div class="assignment-meta"><span class="course-tag">${escape(a.course)}</span><span>${escape(a.type)}</span></div></td><td><span class="${overdue ? 'overdue' : ''}">${D.format(a.due_date, { month: 'short', day: 'numeric', year: 'numeric' })}</span>${overdue ? '<small class="overdue">Overdue</small>' : ''}</td><td><span class="difficulty ${a.difficulty.toLowerCase()}"><i></i>${a.difficulty}</span></td><td>${studyProgress(a)}</td><td><label class="sr-only" for="status-${a.id}">Status for ${escape(a.title)}</label><select id="status-${a.id}" class="status-select ${statusClass(a.status)}" data-status-id="${a.id}">${statuses.map(s => `<option${s === a.status ? ' selected' : ''}>${s}</option>`).join('')}</select></td><td><div class="row-actions"><button class="icon-button" data-edit="${a.id}" aria-label="Edit ${escape(a.title)}">✎</button><button class="icon-button delete-action" data-delete="${a.id}" aria-label="Delete ${escape(a.title)}">×</button></div></td></tr>`;
     }).join('')}</tbody></table></div>`;
   }
   function assignmentsPage() {
@@ -137,7 +155,7 @@
     try { state.data = await repository[reset ? 'reset' : 'load'](); showUser(); render(); }
     catch (error) { if (authFailed(error)) return; main.setAttribute('aria-busy', 'false'); main.innerHTML = `<section class="panel error-panel" role="alert"><h1>We couldn’t load your planner.</h1><p>${escape(error.message)}</p><button class="button primary" data-retry>Try again</button> <button class="button secondary" data-logout>Log out</button></section>`; }
   }
-  function openForm(id) {
+  function openForm(id, focusHours = false) {
     form.reset();
     const a = state.data.assignments.find(a => a.id === id);
     document.querySelector('#form-title').textContent = a ? 'Edit assignment' : 'New assignment';
@@ -146,6 +164,7 @@
     if (!a) form.elements.due_date.value = D.key(new Date());
     document.querySelector('#form-error').textContent = '';
     dialog.showModal();
+    if (focusHours) form.elements.actual_hrs.focus();
   }
   function route() { state.page = ['overview', 'assignments', 'calendar', 'schedule'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview'; render(); }
   window.addEventListener('hashchange', route);
@@ -154,6 +173,7 @@
     if (!target || state.busy) return;
     if (target.hasAttribute('data-new')) openForm();
     if (target.hasAttribute('data-edit')) openForm(Number(target.dataset.edit));
+    if (target.hasAttribute('data-log-hours')) openForm(Number(target.dataset.logHours), true);
     if (target.hasAttribute('data-delete')) { state.pendingDelete = Number(target.dataset.delete); const a = state.data.assignments.find(a => a.id === state.pendingDelete); document.querySelector('#delete-description').textContent = a.title; document.querySelector('#delete-error').textContent = ''; deleteDialog.showModal(); }
     if (target.hasAttribute('data-week')) { state.week = D.add(state.week, Number(target.dataset.week) * 7); state.selectedDate = null; render(); }
     if (target.hasAttribute('data-today')) { state.week = D.monday(new Date()); state.selectedDate = D.key(new Date()); render(); }
