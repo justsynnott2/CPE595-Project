@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="styles.css">
   <script defer src="src/dates.js"></script>
   <script defer src="src/data.js"></script>
+  <script defer src="src/validation.js"></script>
   <script defer src="src/app.js"></script>
 </head>
 <body>
@@ -27,6 +28,7 @@
     </aside>
     <div class="workspace">
       <header class="topbar"><span>My workspace <span class="breadcrumb">/ <span id="breadcrumb">Overview</span></span></span><span class="demo-pill"><span></span> AI estimates · auto-scheduled</span></header>
+      <p id="workspace-status" class="workspace-status" role="status" hidden></p>
       <main id="main" tabindex="-1"></main>
       <footer>Built for a more balanced semester.<span>AI-Powered Student Planner · CPE 595</span></footer>
     </div>
@@ -45,8 +47,9 @@
     </form>
   </div>
   <div id="toast" role="status" aria-live="polite"></div>
+  <div id="toast-error" class="sr-only" role="alert"></div>
   <dialog id="assignment-dialog" aria-labelledby="form-title">
-    <form id="assignment-form">
+    <form id="assignment-form" novalidate>
       <div class="dialog-heading"><div><span class="eyebrow">MAKE A PLAN</span><h2 id="form-title">New assignment</h2></div><button type="button" class="icon-button" data-close aria-label="Close assignment form">×</button></div>
       <input type="hidden" name="id">
       <label>Assignment title<input name="title" required maxlength="120" placeholder="e.g. Neural networks problem set"></label>
@@ -60,7 +63,7 @@
   </dialog>
   <dialog id="delete-dialog" aria-labelledby="delete-title"><form method="dialog"><span class="eyebrow">REMOVE ASSIGNMENT</span><h2 id="delete-title">Delete this assignment?</h2><p id="delete-description"></p><p class="muted">Its study sessions will also be removed. This cannot be undone.</p><p id="delete-error" class="error-text" role="alert"></p><div class="dialog-actions"><button class="button secondary" value="cancel">Cancel</button><button type="button" id="confirm-delete" class="button danger">Delete assignment</button></div></form></dialog>
   <dialog id="commitment-dialog" aria-labelledby="commitment-title">
-    <form id="commitment-form">
+    <form id="commitment-form" novalidate>
       <div class="dialog-heading"><div><span class="eyebrow">WEEKLY COMMITMENT</span><h2 id="commitment-title">Add a class, job, or other fixed time</h2></div><button type="button" class="icon-button" data-close-commitment aria-label="Close commitment form">×</button></div>
       <label>Title<input name="title" required maxlength="120" placeholder="e.g. CPE 595 lecture"></label>
       <label>Day<select name="day_of_week"><option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option><option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option><option value="6">Sunday</option></select></label>
