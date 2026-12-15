@@ -126,7 +126,8 @@ def test_per_assignment_cap_spreads_work_across_days():
 
 
 def test_earlier_deadline_is_scheduled_first_when_time_is_scarce():
-    # Only Monday 09:00-11:00 is free, and the later deadline is listed first.
+    # Only Monday 09:00-10:45 is free (the commitment at 11:00 keeps a 15-minute
+    # gap before it), and the later deadline is listed first.
     commitments = [CommitmentInput(0, time(11, 0), time(22, 0))]
     commitments += [block_all_day(day) for day in range(1, 7)]
     later = assignment(1, 2, 2.0)
@@ -134,9 +135,12 @@ def test_earlier_deadline_is_scheduled_first_when_time_is_scarce():
 
     result = generate_schedule([later, earlier], commitments, MONDAY_9AM)
 
-    assert hours_by_assignment(result) == {2: 2.0}
+    assert hours_by_assignment(result) == {2: 1.75}
     assert result.at_risk == [
-        {"assignment_id": 1, "title": "A1", "hours_scheduled": 0.0, "hours_short": 2.0}
+        {"assignment_id": 2, "title": "A2", "hours_scheduled": 1.75, "hours_short": 0.25,
+         "reason": "insufficient_time"},
+        {"assignment_id": 1, "title": "A1", "hours_scheduled": 0.0, "hours_short": 2.0,
+         "reason": "insufficient_time"}
     ]
 
 
@@ -145,7 +149,8 @@ def test_assignment_due_today_is_at_risk_with_nothing_scheduled():
 
     assert result.blocks == []
     assert result.at_risk == [
-        {"assignment_id": 1, "title": "A1", "hours_scheduled": 0.0, "hours_short": 3.0}
+        {"assignment_id": 1, "title": "A1", "hours_scheduled": 0.0, "hours_short": 3.0,
+         "reason": "overdue"}
     ]
 
 
@@ -156,7 +161,8 @@ def test_assignment_due_tomorrow_with_too_little_time_is_partly_scheduled():
 
     assert hours_by_assignment(result) == {1: 1.0}
     assert result.at_risk == [
-        {"assignment_id": 1, "title": "A1", "hours_scheduled": 1.0, "hours_short": 2.0}
+        {"assignment_id": 1, "title": "A1", "hours_scheduled": 1.0, "hours_short": 2.0,
+         "reason": "insufficient_time"}
     ]
 
 
@@ -220,3 +226,62 @@ def test_overnight_commitment_blocks_the_rest_of_the_day():
     result = generate_schedule([assignment(1, 2, 1.0)], commitments, MONDAY_9AM)
 
     assert result.blocks[0].date == MONDAY + timedelta(days=1)
+
+
+def test_blocks_keep_a_gap_before_and_after_a_commitment():
+    commitments = [CommitmentInput(0, time(10, 0), time(11, 0))]
+
+    result = generate_schedule([assignment(1, 1, 2.0)], commitments, MONDAY_9AM)
+
+    assert [(b.start_time, b.end_time) for b in result.blocks] == [
+        (time(9, 0), time(9, 45)),
+        (time(11, 15), time(12, 30)),
+    ]
+
+
+def test_zero_commitment_break_lets_blocks_touch_a_commitment():
+    commitments = [CommitmentInput(0, time(10, 0), time(11, 0))]
+    config = SchedulerConfig(commitment_break_minutes=0)
+
+    result = generate_schedule([assignment(1, 1, 2.0)], commitments, MONDAY_9AM, config)
+
+    assert [(b.start_time, b.end_time) for b in result.blocks] == [
+        (time(9, 0), time(10, 0)),
+        (time(11, 0), time(12, 0)),
+    ]
+
+
+def test_commitment_gap_is_safe_around_midnight():
+    # An overnight commitment touches both ends of the day, as does a 00:00 start.
+    commitments = [CommitmentInput(0, time(23, 50), time(0, 30)),
+                   CommitmentInput(2, time(0, 0), time(23, 59))]
+    config = SchedulerConfig(day_start=time(0, 0), day_end=time(23, 59))
+
+    result = generate_schedule(
+        [assignment(1, 3, 20.0)], commitments, datetime(2026, 11, 9, 22, 0), config
+    )
+
+    assert [(b.date, b.start_time, b.end_time) for b in result.blocks] == [
+        (MONDAY, time(22, 0), time(23, 30)),
+        (MONDAY + timedelta(days=1), time(0, 45), time(2, 45)),
+    ]
+
+
+def test_at_risk_reason_is_overdue_when_no_study_day_is_left():
+    # With the one-day finish buffer, work due today has no day left either.
+    result = generate_schedule([assignment(1, -3, 2.0), assignment(2, 0, 2.0)], [], MONDAY_9AM)
+
+    assert result.blocks == []
+    assert [(r["assignment_id"], r["reason"]) for r in result.at_risk] == [
+        (1, "overdue"),
+        (2, "overdue"),
+    ]
+
+
+def test_at_risk_reason_is_insufficient_time_when_days_remain():
+    # Due tomorrow: today is still usable, but fits only 2 of the 10 hours.
+    partly = generate_schedule([assignment(1, 1, 10.0)], [], MONDAY_9AM)
+    blocked = generate_schedule([assignment(1, 1, 2.0)], [block_all_day(0)], MONDAY_9AM)
+
+    assert [r["reason"] for r in partly.at_risk] == ["insufficient_time"]
+    assert [r["reason"] for r in blocked.at_risk] == ["insufficient_time"]

@@ -43,7 +43,7 @@ The frontend uses the same origin by default. For separate frontend hosting, set
 
 `PlannerRepository` is the frontend’s API client. It loads `/api/planner` using a bearer token and sends assignment and commitment writes to their existing endpoints. The view applies confirmed changes, then calls `/api/schedule/generate` with a local start time. The server persists the data. Refreshing the page loads it again and rebuilds the schedule.
 
-The backend runs a saved scikit-learn log-linear model using course, assignment type, and difficulty. The scheduler uses predicted hours minus logged hours and places blocks around weekly commitments before deadlines. The checked-in model information comes from [`model_meta.json`](../ml/models/model_meta.json) and the selected row in [`results.csv`](../ml/models/results.csv). Update the About page when replacing the saved model. Logged hours contribute to personal analytics and scheduling. Training runs separately.
+The backend runs a saved scikit-learn log-linear model using course, assignment type, and difficulty. The backend scales each prediction to the student's pace, learned from completed assignments with logged hours. The scheduler uses this personalized estimate minus logged hours and places blocks around weekly commitments before deadlines. The checked-in model information comes from [`model_meta.json`](../ml/models/model_meta.json) and the selected row in [`results.csv`](../ml/models/results.csv). Update the About page when replacing the saved model. Logged hours contribute to personal analytics, the personal adjustment, and scheduling. Training runs separately.
 
 ## Testing
 

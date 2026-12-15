@@ -77,7 +77,8 @@
     assert(generationError.message.includes('could not complete'), 'A failed rebuild is reported separately');
     await repository.regenerate();
     assert(calls.filter(([url]) => url.endsWith('/assignments')).length === 1, 'Retrying generation does not write the assignment again');
-    await repository.load();
+    const loaded = await repository.load();
+    assert(loaded.personalization.factor === 1 && loaded.personalization.completed_count === 0, 'A planner without personalization falls back to no adjustment');
     assert(calls.at(-1)[0].endsWith('/planner') && calls.at(-1)[1] === 'GET', 'Read-only loading can recover the stored planner');
 
     window.fetch = async () => response(422, { detail: [{ loc: ['body', 'actual_hrs'], msg: 'Out of range' }] });

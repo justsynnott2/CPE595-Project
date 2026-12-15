@@ -58,7 +58,8 @@ class AssignmentOut(BaseModel):
     difficulty: str
     due_date: date
     status: str
-    ai_prediction_hrs: float | None
+    ai_prediction_hrs: float | None          # base model estimate
+    personalized_hrs: float | None = None    # base estimate x the user's factor, not stored
     actual_hrs: float | None
 
 
@@ -98,6 +99,14 @@ class AtRisk(BaseModel):
     title: str
     hours_scheduled: float
     hours_short: float
+    reason: str  # "overdue" or "insufficient_time"
+
+
+class Personalization(BaseModel):
+    """How the user's completed assignments adjust the model's estimates."""
+    factor: float
+    completed_count: int
+    k: float
 
 
 class Planner(BaseModel):
@@ -107,3 +116,4 @@ class Planner(BaseModel):
     commitments: list[CommitmentOut]
     study_blocks: list[StudyBlockOut]
     at_risk: list[AtRisk] = []
+    personalization: Personalization

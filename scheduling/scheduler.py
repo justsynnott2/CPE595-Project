@@ -36,6 +36,7 @@ class SchedulerConfig:
     min_block_hrs: float = 0.5                      # shortest block worth scheduling
     max_block_hrs: float = 2.0                      # longest sitting
     break_minutes: int = 15                         # gap after each block
+    commitment_break_minutes: int = 15              # gap before and after each commitment
     finish_buffer_days: int = 1                     # finish the day before the due date
     slot_step_minutes: int = 15                     # blocks start on multiples of this
 
@@ -51,7 +52,8 @@ class StudyBlockOut:
 @dataclass
 class ScheduleResult:
     blocks: list[StudyBlockOut]
-    at_risk: list[dict]         # assignment_id, title, hours_scheduled, hours_short
+    at_risk: list[dict]         # assignment_id, title, hours_scheduled, hours_short,
+                                # reason ("overdue" or "insufficient_time")
 
 
 def _hours_to_minutes(hours: float) -> int:
@@ -123,8 +125,11 @@ def _free_intervals(day, start, busy, config):
     if day == start.date():
         first_minute = max(first_minute, _ceil_minutes(start.time()))
     free = [(first_minute, _floor_minutes(config.day_end))]
+    gap = config.commitment_break_minutes
     for busy_start, busy_end in busy.get(day.weekday(), []):
-        free = _subtract(free, busy_start, busy_end)
+        free = _subtract(
+            free, max(0, busy_start - gap), min(MINUTES_PER_DAY, busy_end + gap)
+        )
     return _snap(free, config.slot_step_minutes)
 
 
@@ -219,6 +224,7 @@ def generate_schedule(
                     "title": assignment.title,
                     "hours_scheduled": scheduled / 60,
                     "hours_short": remaining / 60,
+                    "reason": "overdue" if last_day < first_day else "insufficient_time",
                 }
             )
 
