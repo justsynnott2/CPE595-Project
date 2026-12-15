@@ -16,7 +16,16 @@
   const estimateHours = assignment => assignment.personalized_hrs ?? assignment.ai_prediction_hrs;
   const remainingHours = assignment => estimateHours(assignment) == null ? null :
     assignment.status === 'Done' ? 0 : Math.max(0, estimateHours(assignment) - (assignment.actual_hrs ?? 0));
-  const adjustment = () => `×${state.data.personalization.factor.toFixed(2)}`;
+  // How the personal factor reads in plain words. Null when it rounds to no change.
+  function paceAdjustment() {
+    const { factor } = state.data.personalization;
+    const pct = Math.round(Math.abs(1 - factor) * 100);
+    if (!pct) return null;
+    return {
+      row: `you usually need ${pct}% ${factor < 1 ? 'less' : 'more'} time`,
+      summary: `Your estimates are ${pct}% ${factor < 1 ? 'lower' : 'higher'} than the model’s (×${factor.toFixed(2)})`
+    };
+  }
   // The scheduler reports "overdue" when no study day is left, which includes work due today.
   const overdueReason = risk => state.data.assignments.find(a => a.id === risk.assignment_id)?.due_date >= D.key(new Date())
     ? 'due today, with no study days left' : 'already past its deadline';
@@ -136,6 +145,7 @@
     }
     const count = pairs.length;
     const adjustedFrom = state.data.personalization.completed_count;
+    const pace = paceAdjustment();
     const mae = count ? hours(totals.absoluteError / count) : '—';
     const bias = count ? (totals.predicted - totals.actual) / count : 0;
     const tendency = hours(Math.abs(bias)) === '0h' ? 'Predicted and actual hours were equal on average to two decimal places.' :
@@ -175,7 +185,7 @@
         </section>
         <section class="panel overview-panel analytics-wide">
           <h2>Personal adjustment</h2>
-          <p>${adjustedFrom ? `<strong>Personal adjustment ${adjustment()} from ${adjustedFrom} completed ${adjustedFrom === 1 ? 'assignment' : 'assignments'}.</strong> New estimates are scaled to your pace.` : 'The adjustment starts after your first completed assignment with logged hours.'}</p>
+          <p>${adjustedFrom ? pace ? `${pace.summary}, based on ${adjustedFrom} completed ${adjustedFrom === 1 ? 'assignment' : 'assignments'}. New estimates are scaled to your pace.` : 'Your logged hours match the model’s estimates, so no adjustment is applied yet.' : 'The adjustment starts after your first completed assignment with logged hours.'}</p>
         </section>
         <section class="panel overview-panel analytics-wide analytics-insights">
           <h2>Prediction insights</h2>
@@ -245,6 +255,7 @@
     const predicted = done ? base : estimateHours(a);
     const logged = a.actual_hrs;
     const remaining = remainingHours(a);
+    const pace = predicted !== base ? paceAdjustment() : null;
     const over = predicted != null && logged != null && logged > predicted;
     return `<div class="study-progress">
       <dl>
@@ -252,7 +263,7 @@
         <div><dt>Logged</dt><dd>${logged == null ? 'Not recorded' : hours(logged)}</dd></div>
         <div><dt>Est. remaining</dt><dd>${remaining == null ? 'Unavailable' : hours(remaining)}</dd></div>
       </dl>
-      ${predicted !== base ? `<small>Model: ${hours(base)} · adjusted ${adjustment()} for your pace</small>` : ''}
+      ${pace ? `<small>Typical: ${hours(base)} · ${pace.row}</small>` : ''}
       ${predicted > 0 ? `<progress value="${Math.min(logged ?? 0, predicted)}" max="${predicted}" aria-label="Logged study hours against ${done ? 'AI prediction' : 'your estimate'} for ${escape(a.title)}" aria-valuetext="${logged == null ? 'No hours recorded' : `${hours(logged)} logged of ${hours(predicted)} ${done ? 'predicted' : 'estimated'}`}"></progress>` : ''}
       ${over ? `<small>${hours(logged - predicted)} over estimate</small>` : ''}
       <button type="button" class="link-button" data-log-hours="${a.id}" aria-label="Update study hours for ${escape(a.title)}">Update hours</button>
