@@ -36,11 +36,13 @@ All routes start with `/api`. Everything except health, register, and login need
 | `POST /register` | Create an account (`email`, `password`, JSON) |
 | `POST /login` | Get a token (form fields `username` = email, `password`) |
 | `GET /users/me` | Current user |
-| `GET /planner` | User, assignments, commitments, and study blocks in one response |
+| `GET /planner` | User, assignments, commitments, study blocks, and `personalization` in one response |
 | `GET/POST /assignments` | List or create. A new assignment gets `ai_prediction_hrs` from the model. |
 | `PUT/DELETE /assignments/{id}` | Edit or delete. The estimate is refreshed if course, type, or difficulty changes. |
 | `GET/POST /commitments`, `DELETE /commitments/{id}` | Weekly classes, work, and other fixed times |
-| `POST /schedule/generate?start=YYYY-MM-DDTHH:MM` | Rebuild study blocks from `start`. Returns the planner plus `at_risk` items. |
+| `POST /schedule/generate?start=YYYY-MM-DDTHH:MM` | Rebuild study blocks from `start`. Returns the planner plus `at_risk` items, each with a `reason` (`overdue` or `insufficient_time`). |
 | `POST /sample-data` | Replace the user's data with the sample semester |
 
-Hours used for scheduling are the AI estimate minus `actual_hrs` already logged. `Done` assignments are skipped.
+`ai_prediction_hrs` is the base model estimate and is stored. `personalized_hrs` is that estimate scaled by the user's correction factor, which is learned from their `Done` assignments with logged hours (see `ml/README.md`). It is computed for each response and never stored.
+
+Hours used for scheduling are `personalized_hrs` minus `actual_hrs` already logged. `Done` assignments are skipped.

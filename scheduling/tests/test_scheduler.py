@@ -136,7 +136,8 @@ def test_earlier_deadline_is_scheduled_first_when_time_is_scarce():
 
     assert hours_by_assignment(result) == {2: 2.0}
     assert result.at_risk == [
-        {"assignment_id": 1, "title": "A1", "hours_scheduled": 0.0, "hours_short": 2.0}
+        {"assignment_id": 1, "title": "A1", "hours_scheduled": 0.0, "hours_short": 2.0,
+         "reason": "insufficient_time"}
     ]
 
 
@@ -145,7 +146,8 @@ def test_assignment_due_today_is_at_risk_with_nothing_scheduled():
 
     assert result.blocks == []
     assert result.at_risk == [
-        {"assignment_id": 1, "title": "A1", "hours_scheduled": 0.0, "hours_short": 3.0}
+        {"assignment_id": 1, "title": "A1", "hours_scheduled": 0.0, "hours_short": 3.0,
+         "reason": "overdue"}
     ]
 
 
@@ -156,7 +158,8 @@ def test_assignment_due_tomorrow_with_too_little_time_is_partly_scheduled():
 
     assert hours_by_assignment(result) == {1: 1.0}
     assert result.at_risk == [
-        {"assignment_id": 1, "title": "A1", "hours_scheduled": 1.0, "hours_short": 2.0}
+        {"assignment_id": 1, "title": "A1", "hours_scheduled": 1.0, "hours_short": 2.0,
+         "reason": "insufficient_time"}
     ]
 
 
@@ -220,3 +223,23 @@ def test_overnight_commitment_blocks_the_rest_of_the_day():
     result = generate_schedule([assignment(1, 2, 1.0)], commitments, MONDAY_9AM)
 
     assert result.blocks[0].date == MONDAY + timedelta(days=1)
+
+
+def test_at_risk_reason_is_overdue_when_no_study_day_is_left():
+    # With the one-day finish buffer, work due today has no day left either.
+    result = generate_schedule([assignment(1, -3, 2.0), assignment(2, 0, 2.0)], [], MONDAY_9AM)
+
+    assert result.blocks == []
+    assert [(r["assignment_id"], r["reason"]) for r in result.at_risk] == [
+        (1, "overdue"),
+        (2, "overdue"),
+    ]
+
+
+def test_at_risk_reason_is_insufficient_time_when_days_remain():
+    # Due tomorrow: today is still usable, but fits only 2 of the 10 hours.
+    partly = generate_schedule([assignment(1, 1, 10.0)], [], MONDAY_9AM)
+    blocked = generate_schedule([assignment(1, 1, 2.0)], [block_all_day(0)], MONDAY_9AM)
+
+    assert [r["reason"] for r in partly.at_risk] == ["insufficient_time"]
+    assert [r["reason"] for r in blocked.at_risk] == ["insufficient_time"]

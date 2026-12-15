@@ -98,7 +98,28 @@ This writes `results.csv`, `study_time_model.joblib`, and `model_meta.json` to `
 
 The data is synthetic, so these scores show how well each model recovers the generator's assumptions, not how well it predicts real students.
 
-## 5. Prediction API
+## 5. Personalization
+
+The model gives every student the same estimate for the same assignment. `src/personalize.py` adjusts it with one multiplier per student, learned from the `n` assignments that student has completed:
+
+```
+r_i    = ln(actual_i) - ln(predicted_i)
+factor = exp(sum(r_i) / (n + k)), with k = 1, clamped to [0.5, 2.0]
+```
+
+`k` acts as that many extra assignments with zero error, so the factor stays near 1.0 until there is enough history. With no completed assignments it is exactly 1.0. `predicted` is always the base model estimate, never a personalized one. The saved model does not change.
+
+Run the evaluation from the repository root. It writes `models/personalization_results.csv`, which `notebooks/03_personalization.ipynb` discusses.
+
+```bash
+python ml/src/evaluate_personalization.py
+```
+
+It replays the 10 held-out students in due-date order and predicts each assignment using only that student's earlier ones. With `k = 1`, MAE falls from 1.664 to 1.339 hours. The base differs slightly from the 1.668 in section 4 because predictions are rounded to 0.25 here.
+
+The synthetic generator includes a per-student speed multiplier by design, so this shows that the method recovers a known effect. It is not evidence that real students vary this way.
+
+## 6. Prediction API
 
 ```python
 predict_hours(assignment: dict) -> float

@@ -13,8 +13,13 @@
   const state = { data: null, page: 'overview', week: D.monday(new Date()), search: '', status: '', course: '', analyticsCourse: '', selectedDate: null, pendingDelete: null, operation: null, loadError: '', scheduleError: '', schedulePending: false };
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const hours = n => `${Number(n.toFixed(2))}h`;
-  const remainingHours = assignment => assignment.ai_prediction_hrs == null ? null :
-    assignment.status === 'Done' ? 0 : Math.max(0, assignment.ai_prediction_hrs - (assignment.actual_hrs ?? 0));
+  const estimateHours = assignment => assignment.personalized_hrs ?? assignment.ai_prediction_hrs;
+  const remainingHours = assignment => estimateHours(assignment) == null ? null :
+    assignment.status === 'Done' ? 0 : Math.max(0, estimateHours(assignment) - (assignment.actual_hrs ?? 0));
+  const adjustment = () => `×${state.data.personalization.factor.toFixed(2)}`;
+  // The scheduler reports "overdue" when no study day is left, which includes work due today.
+  const overdueReason = risk => state.data.assignments.find(a => a.id === risk.assignment_id)?.due_date >= D.key(new Date())
+    ? 'due today, with no study days left' : 'already past its deadline';
   const statuses = ['Not Started', 'In Progress', 'Done'];
   const statusClass = s => s === 'Done' ? 'done' : s === 'In Progress' ? 'progress' : 'not-started';
   const activeBlocks = () => state.data.study_blocks.filter(b => state.data.assignments.some(a => a.id === b.assignment_id && a.status !== 'Done'));
@@ -105,7 +110,7 @@
         </section>
         <section class="panel overview-panel overview-risk">
           <h2>At-risk assignments</h2>
-          ${state.schedulePending ? '<p class="muted">Checking deadlines…</p>' : state.scheduleError ? '<p class="muted">Rebuild the schedule to check which deadlines are at risk.</p>' : risks.length ? `<ul class="overview-list">${risks.map(risk => `<li><button class="assignment-title" data-edit="${risk.assignment_id}">${escape(risk.title)}</button><span>${hours(risk.hours_short)} short</span></li>`).join('')}</ul>` : '<p class="muted">The scheduler flagged no assignments.</p>'}
+          ${state.schedulePending ? '<p class="muted">Checking deadlines…</p>' : state.scheduleError ? '<p class="muted">Rebuild the schedule to check which deadlines are at risk.</p>' : risks.length ? `<ul class="overview-list">${risks.map(risk => `<li><button class="assignment-title" data-edit="${risk.assignment_id}">${escape(risk.title)}</button><span>${risk.reason === 'overdue' ? overdueReason(risk) : `${hours(risk.hours_short)} short`}</span></li>`).join('')}</ul>` : '<p class="muted">The scheduler flagged no assignments.</p>'}
         </section>
       </div>`;
   }
@@ -130,6 +135,7 @@
       comparisonPeak = Math.max(comparisonPeak, a.ai_prediction_hrs, a.actual_hrs);
     }
     const count = pairs.length;
+    const adjustedFrom = state.data.personalization.completed_count;
     const mae = count ? hours(totals.absoluteError / count) : '—';
     const bias = count ? (totals.predicted - totals.actual) / count : 0;
     const tendency = hours(Math.abs(bias)) === '0h' ? 'Predicted and actual hours were equal on average to two decimal places.' :
@@ -167,11 +173,15 @@
           <h2>Assignment status breakdown</h2>
           ${assignments.length ? `<ul class="analytics-bars">${statuses.map(status => `<li>${analyticsBar(completion.get(status), assignments.length, status, 'status-bar')}</li>`).join('')}</ul>` : '<p class="muted">No assignments for the selected courses.</p>'}
         </section>
+        <section class="panel overview-panel analytics-wide">
+          <h2>Personal adjustment</h2>
+          <p>${adjustedFrom ? `<strong>Personal adjustment ${adjustment()} from ${adjustedFrom} completed ${adjustedFrom === 1 ? 'assignment' : 'assignments'}.</strong> New estimates are scaled to your pace.` : 'The adjustment starts after your first completed assignment with logged hours.'}</p>
+        </section>
         <section class="panel overview-panel analytics-wide analytics-insights">
           <h2>Prediction insights</h2>
           <p><strong>${count} of ${completed.length} completed assignments evaluated.</strong> Evaluation includes assignments with both a prediction and logged hours.</p>
           <p>${count ? `Your predictions differed from logged study time by ${mae} per assignment on average (MAE). ${tendency}` : 'Personal prediction error and bias are unavailable until there is a completed assignment with both values.'}</p>
-          <p class="muted">These figures measure predictions against your logged hours. The model’s training and test metrics come from its original synthetic dataset. The planner uses your logs for scheduling and uses the pre-trained model for predictions.</p>
+          <p class="muted">These figures measure predictions against your logged hours. The model’s training and test metrics come from its original synthetic dataset. Predicted hours here are the model’s original estimates, before your personal adjustment.</p>
         </section>
       </div>`;
   }
@@ -223,24 +233,27 @@
           <ul class="model-limitations">
             <li>The model learned from simulated data and was evaluated on simulated data. Its test scores describe performance on that dataset. Real study times can differ.</li>
             <li>Use predictions as starting estimates. Your pace and the demands of an individual assignment can change how much time you need.</li>
-            <li>Logging actual hours updates scheduling and your <a href="#analytics">personal analytics</a>. Predictions continue to use the saved model. Training runs separately.</li>
+            <li>Logging actual hours updates scheduling and your <a href="#analytics">personal analytics</a>. The planner also compares the model’s estimates with your logged hours on completed assignments and scales your estimates to your pace, between half and double the model’s value. The saved model itself does not change.</li>
             <li>Personal analytics compare predictions with your logged time on completed assignments that have both values. The test metrics above summarize the original synthetic evaluation.</li>
           </ul>
         </section>
       </div>`;
   }
   function studyProgress(a) {
-    const predicted = a.ai_prediction_hrs;
+    const base = a.ai_prediction_hrs;
+    const done = a.status === 'Done'; // finished work is judged against the original model estimate
+    const predicted = done ? base : estimateHours(a);
     const logged = a.actual_hrs;
     const remaining = remainingHours(a);
     const over = predicted != null && logged != null && logged > predicted;
     return `<div class="study-progress">
       <dl>
-        <div><dt>AI predicted</dt><dd>${predicted == null ? 'Unavailable' : hours(predicted)}</dd></div>
+        <div><dt>${done ? 'AI predicted' : 'Your estimate'}</dt><dd>${predicted == null ? 'Unavailable' : hours(predicted)}</dd></div>
         <div><dt>Logged</dt><dd>${logged == null ? 'Not recorded' : hours(logged)}</dd></div>
         <div><dt>Est. remaining</dt><dd>${remaining == null ? 'Unavailable' : hours(remaining)}</dd></div>
       </dl>
-      ${predicted > 0 ? `<progress value="${Math.min(logged ?? 0, predicted)}" max="${predicted}" aria-label="Logged study hours against AI prediction for ${escape(a.title)}" aria-valuetext="${logged == null ? 'No hours recorded' : `${hours(logged)} logged of ${hours(predicted)} predicted`}"></progress>` : ''}
+      ${predicted !== base ? `<small>Model: ${hours(base)} · adjusted ${adjustment()} for your pace</small>` : ''}
+      ${predicted > 0 ? `<progress value="${Math.min(logged ?? 0, predicted)}" max="${predicted}" aria-label="Logged study hours against ${done ? 'AI prediction' : 'your estimate'} for ${escape(a.title)}" aria-valuetext="${logged == null ? 'No hours recorded' : `${hours(logged)} logged of ${hours(predicted)} ${done ? 'predicted' : 'estimated'}`}"></progress>` : ''}
       ${over ? `<small>${hours(logged - predicted)} over estimate</small>` : ''}
       <button type="button" class="link-button" data-log-hours="${a.id}" aria-label="Update study hours for ${escape(a.title)}">Update hours</button>
     </div>`;
@@ -324,7 +337,7 @@
     if (state.scheduleError || state.schedulePending) return '';
     const list = state.data.at_risk || [];
     if (!list.length) return '';
-    return `<div class="at-risk" role="alert"><strong>Heads up: not enough free time before some deadlines.</strong><ul>${list.map(r => `<li>${escape(r.title)}: ${hours(r.hours_scheduled)} planned, ${hours(r.hours_short)} short. Start earlier, free up time, or lower the workload.</li>`).join('')}</ul></div>`;
+    return `<div class="at-risk" role="alert"><strong>Heads up: ${list.some(r => r.reason === 'overdue') ? 'some deadlines need your attention' : 'not enough free time before some deadlines'}.</strong><ul>${list.map(r => r.reason === 'overdue' ? `<li>${escape(r.title)}: ${overdueReason(r)}.</li>` : `<li>${escape(r.title)}: ${hours(r.hours_scheduled)} planned, ${hours(r.hours_short)} short. Start earlier, free up time, or lower the workload.</li>`).join('')}</ul></div>`;
   }
   function missingEstimateNote() {
     const count = state.data.assignments.filter(a => a.status !== 'Done' && a.ai_prediction_hrs == null).length;

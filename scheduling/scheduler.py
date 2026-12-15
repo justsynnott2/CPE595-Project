@@ -51,7 +51,8 @@ class StudyBlockOut:
 @dataclass
 class ScheduleResult:
     blocks: list[StudyBlockOut]
-    at_risk: list[dict]         # assignment_id, title, hours_scheduled, hours_short
+    at_risk: list[dict]         # assignment_id, title, hours_scheduled, hours_short,
+                                # reason ("overdue" or "insufficient_time")
 
 
 def _hours_to_minutes(hours: float) -> int:
@@ -219,6 +220,7 @@ def generate_schedule(
                     "title": assignment.title,
                     "hours_scheduled": scheduled / 60,
                     "hours_short": remaining / 60,
+                    "reason": "overdue" if last_day < first_day else "insufficient_time",
                 }
             )
 

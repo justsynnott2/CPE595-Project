@@ -103,7 +103,8 @@ window.PlannerRepository = (() => {
       ...planner,
       commitments: planner.commitments.map(timed),
       study_blocks: planner.study_blocks.map(timed),
-      at_risk: Array.isArray(planner.at_risk) ? planner.at_risk : []
+      at_risk: Array.isArray(planner.at_risk) ? planner.at_risk : [],
+      personalization: planner.personalization ?? { factor: 1, completed_count: 0, k: 1 }
     };
   }
 

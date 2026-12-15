@@ -24,6 +24,10 @@ SAMPLE_ASSIGNMENTS = [
     ("CPE 595", "Read: attention mechanisms", "Reading", "Medium", 5, "Not Started", None),
     ("CS 546", "Database schema review", "Homework", "Easy", 1, "Done", 1.25),
     ("MA 222", "Midterm exam prep", "Exam", "Hard", 10, "Not Started", None),
+    # Past work, so the demo's personal adjustment rests on four completed assignments.
+    ("CPE 595", "Lab: gradient descent", "Lab", "Medium", -6, "Done", 4.5),
+    ("CS 385", "Sorting homework", "Homework", "Medium", -9, "Done", 3.0),
+    ("MA 222", "Read: chapter 4", "Reading", "Easy", -4, "Done", 1.0),
 ]
 
 # (title, day_of_week 0=Mon, start, end)

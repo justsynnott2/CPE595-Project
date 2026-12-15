@@ -26,6 +26,7 @@ from schemas import (
     AssignmentOut,
     CommitmentIn,
     CommitmentOut,
+    Personalization,
     Planner,
     Token,
     UserCreate,
@@ -38,6 +39,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from ml.src.personalize import DEFAULT_K, correction_factor, personalize  # noqa: E402
 from ml.src.predict import predict_hours  # noqa: E402
 from scheduling.scheduler import (  # noqa: E402
     AssignmentInput,
@@ -117,14 +119,47 @@ def me(current_user: models.User = Depends(get_current_user)):
     return current_user
 
 
+# ---------- Personalization ----------
+def personalization_for(user: models.User) -> Personalization:
+    """Learn the user's correction factor from completed assignments with logged hours.
+
+    Compares against the base ai_prediction_hrs, never a personalized value, so the
+    factor does not feed back into itself.
+    """
+    pairs = [
+        (a.ai_prediction_hrs, a.actual_hrs)
+        for a in user.assignments
+        if a.status == models.Status.done.value
+        and (a.ai_prediction_hrs or 0) > 0
+        and (a.actual_hrs or 0) > 0
+    ]
+    return Personalization(
+        factor=correction_factor(pairs, k=DEFAULT_K), completed_count=len(pairs), k=DEFAULT_K
+    )
+
+
+def assignments_out(
+    assignments: list[models.Assignment], factor: float
+) -> list[AssignmentOut]:
+    """Build responses in due-date order with personalized_hrs filled in."""
+    return [
+        AssignmentOut.model_validate(a).model_copy(
+            update={"personalized_hrs": personalize(a.ai_prediction_hrs, factor)}
+        )
+        for a in sorted(assignments, key=lambda a: (a.due_date, a.id))
+    ]
+
+
 # ---------- Planner snapshot ----------
 def snapshot(user: models.User, at_risk: list[dict] | None = None) -> Planner:
+    personalization = personalization_for(user)
     return Planner(
         user=user,
-        assignments=sorted(user.assignments, key=lambda a: (a.due_date, a.id)),
+        assignments=assignments_out(user.assignments, personalization.factor),
         commitments=sorted(user.commitments, key=lambda c: (c.day_of_week, c.start_time)),
         study_blocks=sorted(user.study_blocks, key=lambda b: (b.date, b.start_time)),
         at_risk=at_risk or [],
+        personalization=personalization,
     )
 
 
@@ -147,7 +182,7 @@ def model_input(data: AssignmentIn) -> dict:
 
 @api.get("/assignments", response_model=list[AssignmentOut])
 def list_assignments(user: models.User = Depends(get_current_user)):
-    return sorted(user.assignments, key=lambda a: (a.due_date, a.id))
+    return assignments_out(user.assignments, personalization_for(user).factor)
 
 
 @api.post("/assignments", response_model=AssignmentOut, status_code=201)
@@ -169,8 +204,8 @@ def create_assignment(
     )
     db.add(assignment)
     db.commit()
-    db.refresh(assignment)
-    return assignment
+    db.refresh(user)  # the factor must see this change
+    return assignments_out([assignment], personalization_for(user).factor)[0]
 
 
 @api.put("/assignments/{assignment_id}", response_model=AssignmentOut)
@@ -196,8 +231,8 @@ def update_assignment(
     if inputs_changed or assignment.ai_prediction_hrs is None:
         assignment.ai_prediction_hrs = predict_or_none(model_input(data))
     db.commit()
-    db.refresh(assignment)
-    return assignment
+    db.refresh(user)  # the factor must see this change
+    return assignments_out([assignment], personalization_for(user).factor)[0]
 
 
 @api.delete("/assignments/{assignment_id}", status_code=204)
@@ -243,11 +278,14 @@ def delete_commitment(
 
 
 # ---------- Study schedule ----------
-def hours_left(assignment: models.Assignment) -> float:
-    """AI estimate minus hours already logged."""
-    if assignment.ai_prediction_hrs is None:
+def hours_left(assignment: AssignmentOut) -> float:
+    """Personalized estimate (or the base one if missing) minus hours already logged."""
+    estimate = assignment.personalized_hrs
+    if estimate is None:
+        estimate = assignment.ai_prediction_hrs
+    if estimate is None:
         return 0.0
-    return max(0.0, assignment.ai_prediction_hrs - (assignment.actual_hrs or 0.0))
+    return max(0.0, estimate - (assignment.actual_hrs or 0.0))
 
 
 @api.post("/schedule/generate", response_model=Planner)
@@ -267,7 +305,7 @@ def generate(
                 hours_needed=hours_left(a),
                 status=a.status,
             )
-            for a in user.assignments
+            for a in assignments_out(user.assignments, personalization_for(user).factor)
         ],
         commitments=[
             CommitmentInput(day_of_week=c.day_of_week, start_time=c.start_time, end_time=c.end_time)
