@@ -1,5 +1,8 @@
 (() => {
   const D = window.PlannerDates, repository = window.PlannerRepository, validation = window.PlannerValidation;
+  const C = window.PlannerCalendar;
+  const compactCalendar = window.matchMedia('(max-width: 1000px)');
+  let calendarMode;
   const main = document.querySelector('main');
   const dialog = document.querySelector('#assignment-dialog');
   const form = document.querySelector('#assignment-form');
@@ -259,15 +262,58 @@
     const deadline = key < today ? 'Overdue' : key === today ? 'Due today' : 'Upcoming deadline';
     return [
       ...state.data.assignments.filter(a => a.due_date === key).map(a => ({ kind: 'deadline', title: a.title, subtitle: `${a.course} · ${a.status === 'Done' ? 'Completed' : deadline}`, id: a.id, time: '' })),
-      ...state.data.commitments.filter(c => c.day_of_week === day).map(c => ({ kind: 'commitment', title: c.title, subtitle: 'Weekly commitment', time: `${c.start_time}–${c.end_time}` })),
-      ...activeBlocks().filter(b => b.date === key).map(b => { const a = state.data.assignments.find(a => a.id === b.assignment_id); return { kind: 'study', title: a.title, subtitle: `${a.course} · Study session`, id: a.id, time: `${b.start_time}–${b.end_time}` }; })
-    ].sort((a, b) => a.time.localeCompare(b.time));
+      ...state.data.commitments.filter(c => c.day_of_week === day).map(c => timedEvent(c, 'commitment', c.title, 'Weekly commitment')),
+      ...activeBlocks().filter(b => b.date === key).map(b => {
+        const a = state.data.assignments.find(a => a.id === b.assignment_id);
+        return timedEvent(b, 'study', a.title, `${a.course} · Study session`, a.id);
+      })
+    ].sort((a, b) => (a.start ?? -1) - (b.start ?? -1));
+  }
+  function timedEvent(item, kind, title, subtitle, id) {
+    return { kind, title, subtitle, id, start: D.minutes(item.start_time), end: D.minutes(item.end_time), time: `${item.start_time}–${item.end_time}` };
   }
   function eventCard(event) { return `<${event.id ? 'button' : 'div'} class="calendar-event ${event.kind}" ${event.id ? `data-edit="${event.id}"` : ''}><span class="event-kind">${event.kind === 'deadline' ? 'DEADLINE' : event.kind === 'study' ? 'STUDY' : 'COMMITMENT'}</span>${event.time ? `<span class="event-time">${event.time}</span>` : ''}<strong>${escape(event.title)}</strong><small>${escape(event.subtitle)}</small></${event.id ? 'button' : 'div'}>`; }
+  function dayHeading(day) {
+    return `<button class="day-heading ${day.key === state.selectedDate ? 'selected' : ''}" data-day="${day.key}" aria-label="${escape(D.format(day.date, { weekday: 'long', month: 'long', day: 'numeric' }))}" aria-pressed="${day.key === state.selectedDate}" ${day.today ? 'aria-current="date"' : ''}><span>${D.format(day.date, { weekday: 'short' })}</span><strong>${day.date.getDate()}</strong>${day.today ? '<small>Today</small>' : ''}</button>`;
+  }
+  function agendaWeek(days) {
+    return `<div class="week-grid">${days.map(day => `<section class="day-column ${day.today ? 'today' : ''}">${dayHeading(day)}<div class="day-events">${day.events.length ? day.events.map(eventCard).join('') : '<p class="free-day">No events</p>'}</div></section>`).join('')}</div>`;
+  }
+  function hourlyWeek(days, now) {
+    const minute = C.minutesNow(now);
+    const range = C.timeRange(days.flatMap(day => day.events), days.some(day => day.today) ? minute : null);
+    const hoursShown = (range.end - range.start) / 60;
+    const columns = days.map(day => ({ ...day, lanes: C.lanes(day.events) }));
+    const template = columns.map(day => `minmax(${Math.max(108, ...day.lanes.map(event => event.laneCount * 96))}px, 1fr)`).join(' ');
+    const todayClass = day => day.today ? ' timeline-today' : '';
+    const ticks = Array.from({ length: hoursShown }, (_, index) => `<div class="timeline-hour">${C.timeLabel(range.start + index * 60)}</div>`).join('');
+    return `<div class="calendar-scroll" role="region" aria-label="Hourly weekly calendar" tabindex="0">
+      <div class="timeline-grid" style="--timeline-columns: 3.5rem ${template}">
+        <div class="timeline-heading-label">Time</div>
+        ${columns.map(day => `<div class="timeline-heading${todayClass(day)}">${dayHeading(day)}</div>`).join('')}
+        <div class="timeline-all-day-label">All day</div>
+        ${columns.map(day => `<div class="timeline-all-day${todayClass(day)}">${day.events.filter(event => event.kind === 'deadline').map(eventCard).join('')}</div>`).join('')}
+        <div class="timeline-hours">${ticks}</div>
+        ${columns.map(day => `<div class="timeline-day${todayClass(day)}" aria-label="${escape(D.format(day.date, { weekday: 'long' }))}">
+          ${day.lanes.map(event => timelineEvent(event, day, range)).join('')}
+          ${day.today ? `<div class="current-time" data-time-line data-start="${range.start}" data-end="${range.end}" data-date="${day.key}" style="top:${C.position({ start: minute, end: minute }, range).top}%"><span>${C.timeLabel(minute)}</span></div>` : ''}
+        </div>`).join('')}
+      </div></div>`;
+  }
+  function timelineEvent(event, day, range) {
+    const { top, height } = C.position(event, range);
+    const label = escape(`${event.title} · ${event.time} · ${event.subtitle}`);
+    return `<button type="button" class="calendar-event timeline-event ${event.kind}${event.end - event.start <= 30 ? ' timeline-short' : ''}" style="top:${top}%;height:${height}%;left:${100 * event.lane / event.laneCount}%;width:${100 / event.laneCount}%" ${event.id ? `data-edit="${event.id}"` : `data-calendar-details="${day.key}"`} aria-label="${label}" title="${label}"><strong>${escape(event.title)}</strong><span class="event-time">${event.time}</span></button>`;
+  }
   function calendarPage() {
-    const days = Array.from({ length: 7 }, (_, i) => D.add(state.week, i));
-    const selected = state.selectedDate && days.some(d => D.key(d) === state.selectedDate) ? D.parse(state.selectedDate) : null;
-    return heading('Your week, at a glance.', 'Deadlines, commitments, and time to focus — all in one place.') + `<section class="panel calendar-panel"><div class="calendar-toolbar">${weekControls()}<div class="legend"><span class="deadline">Deadlines</span><span class="commitment">Commitments</span><span class="study">Study sessions</span></div></div><p class="calendar-hint">Select a day to see its agenda. Select a deadline or study session to edit its assignment.</p><div class="week-grid">${days.map(day => { const key = D.key(day), events = eventsFor(day); return `<section class="day-column ${key === D.key(new Date()) ? 'today' : ''}"><button class="day-heading ${key === state.selectedDate ? 'selected' : ''}" data-day="${key}" aria-pressed="${key === state.selectedDate}"><span>${D.format(day, { weekday: 'short' })}</span><strong>${day.getDate()}</strong>${key === D.key(new Date()) ? '<small>Today</small>' : ''}</button><div class="day-events">${events.length ? events.map(eventCard).join('') : '<p class="free-day">No events</p>'}</div></section>`; }).join('')}</div></section>${commitmentsPanel()}${selected ? `<section class="panel day-agenda"><div class="panel-heading"><h2>${D.format(selected, { weekday: 'long', month: 'long', day: 'numeric' })}</h2></div><div class="agenda-events">${eventsFor(selected).map(eventCard).join('') || empty('Nothing planned.', 'This day has no deadlines, commitments, or study sessions.')}</div></section>` : ''}`;
+    const now = new Date(), today = D.key(now);
+    const days = C.weekDays(state.week).map(date => ({ date, key: D.key(date), today: D.key(date) === today, events: eventsFor(date) }));
+    const selected = days.find(day => day.key === state.selectedDate);
+    const mode = calendarMode ?? (compactCalendar.matches ? 'agenda' : 'hourly');
+    const modeButtons = `<div class="calendar-toggle" role="group" aria-label="Calendar view">${['hourly', 'agenda'].map(view => `<button type="button" class="button secondary small" data-calendar-view="${view}" aria-pressed="${mode === view}">${view === 'hourly' ? 'Hourly' : 'Agenda'}</button>`).join('')}</div>`;
+    const dayAgenda = selected ? `<section id="calendar-day-agenda" class="panel day-agenda" tabindex="-1"><div class="panel-heading"><h2>${D.format(selected.date, { weekday: 'long', month: 'long', day: 'numeric' })}</h2></div><div class="agenda-events">${selected.events.map(eventCard).join('') || empty('Nothing planned.', 'This day has no deadlines, commitments, or study sessions.')}</div></section>` : '';
+    return heading('Your week, at a glance.', 'Deadlines, commitments, and time to focus — all in one place.') +
+      `<section class="panel calendar-panel calendar-panel-v2"><div class="calendar-toolbar">${weekControls()}${modeButtons}<div class="legend"><span class="deadline">Deadlines</span><span class="commitment">Commitments</span><span class="study">Study sessions</span></div></div><p class="calendar-hint">Select a date for full event details. Select a deadline or study session to edit its assignment.</p>${mode === 'hourly' ? hourlyWeek(days, now) : agendaWeek(days)}</section>${dayAgenda}${commitmentsPanel()}`;
   }
   function commitmentsPanel() {
     const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -298,7 +344,10 @@
     if (!state.data) { main.innerHTML = loadNotice; return; }
     const scheduleNotice = state.scheduleError ? `<section class="panel request-notice"><h2>Schedule needs a rebuild</h2><p>${escape(state.scheduleError)} The displayed sessions may be out of date.</p><button class="button secondary" data-regenerate>Retry schedule rebuild</button></section>` : '';
     const page = { overview: overviewPage, assignments: assignmentsPage, calendar: calendarPage, schedule: schedulePage, analytics: analyticsPage, 'ai-model': modelPage }[state.page];
+    const calendarScroll = main.querySelector('.calendar-scroll')?.scrollLeft;
     main.innerHTML = loadNotice + scheduleNotice + page() + `<div class="demo-tools"><button class="button subtle small" data-reset>Load sample semester</button><button class="button subtle small mobile-logout" data-logout>Log out</button></div>`;
+    const scroller = main.querySelector('.calendar-scroll');
+    if (scroller && calendarScroll) scroller.scrollLeft = calendarScroll;
   }
 
   function endOperation(operation) {
@@ -388,6 +437,18 @@
   }
   function route() { state.page = ['overview', 'assignments', 'calendar', 'schedule', 'analytics', 'ai-model'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview'; render(); }
   window.addEventListener('hashchange', route);
+  compactCalendar.addEventListener('change', () => { if (state.page === 'calendar' && !calendarMode) render(); });
+  setInterval(() => {
+    if (state.page !== 'calendar' || !main.querySelector('.calendar-scroll')) return;
+    const now = new Date(), today = D.key(now);
+    const marker = main.querySelector('[data-time-line]');
+    if (!marker && D.key(state.week) !== D.key(D.monday(now))) return;
+    const minute = C.minutesNow(now);
+    const range = { start: Number(marker?.dataset.start), end: Number(marker?.dataset.end) };
+    if (marker?.dataset.date !== today || minute < range.start || minute >= range.end) { render(); return; }
+    marker.style.top = `${C.position({ start: minute, end: minute }, range).top}%`;
+    marker.firstElementChild.textContent = C.timeLabel(minute);
+  }, 15000);
   main.addEventListener('click', async event => {
     const target = event.target.closest('button');
     if (!target) return;
@@ -397,9 +458,29 @@
     if (target.hasAttribute('data-edit')) openForm(Number(target.dataset.edit));
     if (target.hasAttribute('data-log-hours')) openForm(Number(target.dataset.logHours), true);
     if (target.hasAttribute('data-delete')) { state.pendingDelete = Number(target.dataset.delete); const a = state.data.assignments.find(a => a.id === state.pendingDelete); document.querySelector('#delete-description').textContent = a.title; document.querySelector('#delete-error').textContent = ''; deleteDialog.showModal(); }
-    if (target.hasAttribute('data-week')) { state.week = D.add(state.week, Number(target.dataset.week) * 7); state.selectedDate = null; render(); }
-    if (target.hasAttribute('data-today')) { state.week = D.monday(new Date()); state.selectedDate = D.key(new Date()); render(); }
-    if (target.hasAttribute('data-day')) { state.selectedDate = target.dataset.day; render(); }
+    if (target.hasAttribute('data-week')) {
+      state.week = C.moveWeek(state.week, Number(target.dataset.week));
+      state.selectedDate = null;
+      render();
+      main.querySelector(`[data-week="${target.dataset.week}"]`)?.focus();
+    }
+    if (target.hasAttribute('data-today')) {
+      const now = new Date();
+      state.week = D.monday(now); state.selectedDate = D.key(now);
+      render();
+      main.querySelector('[data-today]')?.focus();
+    }
+    if (target.hasAttribute('data-calendar-view')) {
+      calendarMode = target.dataset.calendarView;
+      render();
+      main.querySelector(`[data-calendar-view="${calendarMode}"]`)?.focus();
+    }
+    if (target.hasAttribute('data-day') || target.hasAttribute('data-calendar-details')) {
+      state.selectedDate = target.dataset.day ?? target.dataset.calendarDetails;
+      render();
+      if (target.hasAttribute('data-calendar-details')) main.querySelector('#calendar-day-agenda')?.focus();
+      else main.querySelector(`[data-day="${state.selectedDate}"]`)?.focus();
+    }
     if (target.hasAttribute('data-clear')) { state.search = ''; state.status = ''; state.course = ''; render(); }
     if (target.hasAttribute('data-retry')) await load();
     if (target.hasAttribute('data-new-commitment')) openCommitmentForm();

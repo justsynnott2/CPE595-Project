@@ -16,6 +16,23 @@
     assert(D.key(D.add(D.parse('2026-12-31'), 1)) === '2027-01-01', 'Week navigation crosses year boundaries');
     assert(D.duration({ start_time: '09:30', end_time: '11:00' }) === 1.5, 'Session duration handles half hours');
     assert(typeof window.PlannerRepository.login === 'function', 'API repository is loaded');
+    const C = window.PlannerCalendar;
+    const week = D.parse('2026-12-28');
+    assert(C.weekDays(week).map(D.key).join() === '2026-12-28,2026-12-29,2026-12-30,2026-12-31,2027-01-01,2027-01-02,2027-01-03',
+      'Calendar shows Monday through Sunday across a year boundary');
+    assert(D.key(C.moveWeek(week, 1)) === '2027-01-04' && D.key(C.moveWeek(week, -1)) === '2026-12-21',
+      'Previous and next week move by seven local calendar days');
+    const range = C.timeRange([{ start: D.minutes('06:15'), end: D.minutes('23:50') }], 10);
+    assert(range.start === 0 && range.end === 1440, 'Timeline accommodates early and late commitments and current time');
+    const during = C.position({ start: 9 * 60 + 30, end: 10 * 60 + 30 }, { start: 9 * 60, end: 11 * 60 });
+    const shorter = C.position({ start: 9 * 60 + 30, end: 10 * 60 }, { start: 9 * 60, end: 11 * 60 });
+    assert(during.top === 25 && during.height === 50 && shorter.height === 25, 'Start offset and event height are proportional to local minutes');
+    const overlapping = C.lanes([
+      { id: 'long', start: 540, end: 630 }, { id: 'first', start: 555, end: 585 },
+      { id: 'second', start: 585, end: 615 }, { id: 'later', start: 630, end: 660 }
+    ]);
+    assert(overlapping.map(e => e.lane).join() === '0,1,1,0' && overlapping.map(e => e.laneCount).join() === '2,2,2,1',
+      'Overlaps get distinct lanes and adjacent events can reuse a lane');
 
     const V = window.PlannerValidation;
     const valid = { title: ' Lab ', course: ' CPE 595 ', due_date: '2026-12-16', actual_hrs: '0' };
