@@ -254,7 +254,7 @@
     }).join('')}</tbody></table></div>`;
   }
   function assignmentsPage() {
-    return heading('Small steps. Big progress.', 'Everything on your plate, with a little more perspective.', '<button class="button primary" data-new>＋ New assignment</button>') + stats() + `<section class="panel"><div class="panel-heading"><div><h2>Your assignments <span class="count">${state.data.assignments.length}</span></h2><p>Plan the work. Make space for everything else.</p></div></div><div class="filters"><label class="search"><span aria-hidden="true">⌕</span><input id="search" placeholder="Search assignments or courses" aria-label="Search assignments or courses" value="${escape(state.search)}"></label><select id="course-filter" aria-label="Filter by course"><option value="">All courses</option>${[...new Set(state.data.assignments.map(a => a.course))].sort().map(c => `<option${c === state.course ? ' selected' : ''}>${escape(c)}</option>`).join('')}</select><select id="status-filter" aria-label="Filter by status"><option value="">All statuses</option>${statuses.map(s => `<option${s === state.status ? ' selected' : ''}>${s}</option>`).join('')}</select><button class="button subtle small" data-clear>Clear</button></div><div id="assignment-results">${assignmentRows()}</div><div class="panel-foot">Sorted by due date <span>Study-time estimates come from our machine-learning model, trained on course, type, and difficulty.</span></div></section><div class="tip"><span aria-hidden="true">✦</span><div><strong>A plan that leaves room to breathe.</strong><p>See how your deadlines and study sessions fit together in the weekly calendar.</p></div><a href="#calendar">View calendar →</a></div>`;
+    return heading('Small steps. Big progress.', 'Everything on your plate, with a little more perspective.', '<button class="button primary" data-new>＋ New assignment</button>') + stats() + `<section class="panel"><div class="panel-heading"><div><h2>Your assignments <span class="count">${state.data.assignments.length}</span></h2><p>Plan the work. Make space for everything else.</p></div></div><div class="filters"><label class="search"><span aria-hidden="true">⌕</span><input id="search" placeholder="Search assignments or courses" aria-label="Search assignments or courses" value="${escape(state.search)}"></label><select id="course-filter" aria-label="Filter by course"><option value="">All courses</option>${[...new Set(state.data.assignments.map(a => a.course))].sort().map(c => `<option value="${escape(c)}"${c === state.course ? ' selected' : ''}>${escape(c)}</option>`).join('')}</select><select id="status-filter" aria-label="Filter by status"><option value="">All statuses</option>${statuses.map(s => `<option${s === state.status ? ' selected' : ''}>${s}</option>`).join('')}</select><button class="button subtle small" data-clear>Clear</button></div><div id="assignment-results">${assignmentRows()}</div><div class="panel-foot">Sorted by due date <span>Study-time estimates come from our machine-learning model, trained on course, type, and difficulty.</span></div></section><div class="tip"><span aria-hidden="true">✦</span><div><strong>A plan that leaves room to breathe.</strong><p>See how your deadlines and study sessions fit together in the weekly calendar.</p></div><a href="#calendar">View calendar →</a></div>`;
   }
   function eventsFor(date) {
     const key = D.key(date), day = (date.getDay() + 6) % 7;
@@ -270,7 +270,7 @@
     ].sort((a, b) => (a.start ?? -1) - (b.start ?? -1));
   }
   function timedEvent(item, kind, title, subtitle, id) {
-    return { kind, title, subtitle, id, start: D.minutes(item.start_time), end: D.minutes(item.end_time), time: `${item.start_time}–${item.end_time}` };
+    return { kind, title, subtitle, id, start: C.minutes(item.start_time), end: C.minutes(item.end_time), time: `${item.start_time}–${item.end_time}` };
   }
   function eventCard(event) { return `<${event.id ? 'button' : 'div'} class="calendar-event ${event.kind}" ${event.id ? `data-edit="${event.id}"` : ''}><span class="event-kind">${event.kind === 'deadline' ? 'DEADLINE' : event.kind === 'study' ? 'STUDY' : 'COMMITMENT'}</span>${event.time ? `<span class="event-time">${event.time}</span>` : ''}<strong>${escape(event.title)}</strong><small>${escape(event.subtitle)}</small></${event.id ? 'button' : 'div'}>`; }
   function dayHeading(day) {
@@ -337,15 +337,23 @@
     const groups = [...new Set(blocks.map(b => b.date))];
     return heading('A little focus goes a long way.', 'Your study sessions, planned automatically from AI time estimates.', '<button class="button primary" data-regenerate>↻ Rebuild schedule</button>') + `<div class="schedule-banner"><span class="banner-icon" aria-hidden="true">✳</span><div><span class="eyebrow">YOUR FOCUS PLAN</span><h2>${hours(blocks.reduce((sum, b) => sum + D.duration(b), 0))} of planned study time</h2><p>${blocks.length} sessions this week. Take it one block at a time.</p></div><span class="sample-label">Auto-generated</span></div><section class="panel schedule-panel"><div class="calendar-toolbar">${weekControls()}<span class="muted">Grouped by date</span></div><div class="schedule-disclaimer">The planner takes each assignment's AI estimate (minus hours you've logged), then fills your free time earliest-deadline-first, from 9:00 to 22:00, at most 4 hours a day, with breaks, and finishing the day before each deadline. It updates every time you change an assignment or commitment.</div>${missingEstimateNote()}${atRiskNote()}${groups.length ? groups.map(date => `<section class="schedule-day"><div class="schedule-date"><span>${D.format(date, { weekday: 'short' })}</span><strong>${D.parse(date).getDate()}</strong><small>${D.format(date, { month: 'short' })}</small></div><div class="schedule-blocks">${blocks.filter(b => b.date === date).map(b => { const a = state.data.assignments.find(a => a.id === b.assignment_id); return `<article class="study-block"><div class="block-time"><strong>${b.start_time} – ${b.end_time}</strong><span>${hours(D.duration(b))} focus session</span></div><div class="block-detail"><span class="course-tag">${escape(a.course)}</span><h3>${escape(a.title)}</h3><p>Due ${D.format(a.due_date)} · ${escape(a.type)}</p></div><button class="button secondary small" data-edit="${a.id}">View assignment</button></article>`; }).join('')}</div></section>`).join('') : empty('No study sessions this week.', 'Browse another week or check Assignments for unfinished work with an AI estimate.')}</section>`;
   }
+  const pages = {
+    overview: { label: 'Overview', view: overviewPage },
+    assignments: { label: 'Assignments', view: assignmentsPage },
+    calendar: { label: 'Calendar', view: calendarPage },
+    schedule: { label: 'Study Schedule', view: schedulePage },
+    analytics: { label: 'Analytics', view: analyticsPage },
+    'ai-model': { label: 'About the AI Model', view: modelPage }
+  };
   function render() {
     document.querySelectorAll('[data-page]').forEach(a => { const active = a.dataset.page === state.page; a.classList.toggle('active', active); if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-    document.querySelector('#breadcrumb').textContent = { overview: 'Overview', assignments: 'Assignments', calendar: 'Calendar', schedule: 'Study Schedule', analytics: 'Analytics', 'ai-model': 'About the AI Model' }[state.page];
+    const page = pages[state.page];
+    document.querySelector('#breadcrumb').textContent = page.label;
     const loadNotice = state.loadError ? `<section class="panel request-notice"><h2>${state.data ? 'Your planner needs a refresh' : 'We couldn’t load your planner'}</h2><p>${escape(state.loadError)}</p><button class="button primary" data-retry>Try loading again</button>${state.data ? '' : ' <button class="button secondary" data-logout>Log out</button>'}</section>` : '';
     if (!state.data) { main.innerHTML = loadNotice; return; }
     const scheduleNotice = state.scheduleError ? `<section class="panel request-notice"><h2>Schedule needs a rebuild</h2><p>${escape(state.scheduleError)} The displayed sessions may be out of date.</p><button class="button secondary" data-regenerate>Retry schedule rebuild</button></section>` : '';
-    const page = { overview: overviewPage, assignments: assignmentsPage, calendar: calendarPage, schedule: schedulePage, analytics: analyticsPage, 'ai-model': modelPage }[state.page];
     const calendarScroll = main.querySelector('.calendar-scroll')?.scrollLeft;
-    main.innerHTML = loadNotice + scheduleNotice + page() + `<div class="demo-tools"><button class="button subtle small" data-reset>Load sample semester</button><button class="button subtle small mobile-logout" data-logout>Log out</button></div>`;
+    main.innerHTML = loadNotice + scheduleNotice + page.view() + `<div class="demo-tools"><button class="button subtle small" data-reset>Load sample semester</button><button class="button subtle small mobile-logout" data-logout>Log out</button></div>`;
     const scroller = main.querySelector('.calendar-scroll');
     if (scroller && calendarScroll) scroller.scrollLeft = calendarScroll;
   }
@@ -435,7 +443,11 @@
     dialog.showModal();
     if (focusHours) form.elements.actual_hrs.focus();
   }
-  function route() { state.page = ['overview', 'assignments', 'calendar', 'schedule', 'analytics', 'ai-model'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview'; render(); }
+  function route() {
+    const requested = location.hash.slice(1);
+    state.page = Object.hasOwn(pages, requested) ? requested : 'overview';
+    render();
+  }
   window.addEventListener('hashchange', route);
   compactCalendar.addEventListener('change', () => { if (state.page === 'calendar' && !calendarMode) render(); });
   setInterval(() => {

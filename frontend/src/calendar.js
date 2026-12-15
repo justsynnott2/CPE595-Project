@@ -2,6 +2,8 @@
    never shift events to a different time or day. */
 window.PlannerCalendar = (() => {
   const D = window.PlannerDates;
+  // A browser may still have the date helper from before the hourly calendar.
+  const minutes = D.minutes ?? (time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)));
   const timeLabel = minute => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
   const minutesNow = date => date.getHours() * 60 + date.getMinutes();
   const moveWeek = (week, offset) => D.add(D.monday(week), offset * 7);
@@ -53,5 +55,5 @@ window.PlannerCalendar = (() => {
     return result;
   }
 
-  return { timeLabel, minutesNow, moveWeek, weekDays, timeRange, position, lanes };
+  return { timeLabel, minutes, minutesNow, moveWeek, weekDays, timeRange, position, lanes };
 })();

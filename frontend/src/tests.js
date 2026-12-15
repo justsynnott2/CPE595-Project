@@ -20,9 +20,13 @@
     const week = D.parse('2026-12-28');
     assert(C.weekDays(week).map(D.key).join() === '2026-12-28,2026-12-29,2026-12-30,2026-12-31,2027-01-01,2027-01-02,2027-01-03',
       'Calendar shows Monday through Sunday across a year boundary');
+    const dstWeek = C.weekDays(D.parse('2026-03-08'));
+    assert(D.key(dstWeek[0]) === '2026-03-02' && D.key(dstWeek[6]) === '2026-03-08'
+      && D.key(C.moveWeek(dstWeek[0], 1)) === '2026-03-09', 'Week navigation keeps local dates across a daylight-saving boundary');
     assert(D.key(C.moveWeek(week, 1)) === '2027-01-04' && D.key(C.moveWeek(week, -1)) === '2026-12-21',
       'Previous and next week move by seven local calendar days');
-    const range = C.timeRange([{ start: D.minutes('06:15'), end: D.minutes('23:50') }], 10);
+    assert(C.minutes('06:15') === 375 && C.minutes('23:50:00') === 1430, 'Calendar converts clock times to local minutes');
+    const range = C.timeRange([{ start: C.minutes('06:15'), end: C.minutes('23:50') }], 10);
     assert(range.start === 0 && range.end === 1440, 'Timeline accommodates early and late commitments and current time');
     const during = C.position({ start: 9 * 60 + 30, end: 10 * 60 + 30 }, { start: 9 * 60, end: 11 * 60 });
     const shorter = C.position({ start: 9 * 60 + 30, end: 10 * 60 }, { start: 9 * 60, end: 11 * 60 });
@@ -33,6 +37,12 @@
     ]);
     assert(overlapping.map(e => e.lane).join() === '0,1,1,0' && overlapping.map(e => e.laneCount).join() === '2,2,2,1',
       'Overlaps get distinct lanes and adjacent events can reuse a lane');
+    const chained = C.lanes([
+      { start: 570, end: 630 }, { start: 540, end: 585 },
+      { start: 580, end: 610 }, { start: 630, end: 645 }
+    ]);
+    assert(chained.map(e => e.lane).join() === '0,1,2,0' && chained.map(e => e.laneCount).join() === '3,3,3,1',
+      'Three overlapping events share separate lanes without narrowing the following event');
 
     const V = window.PlannerValidation;
     const valid = { title: ' Lab ', course: ' CPE 595 ', due_date: '2026-12-16', actual_hrs: '0' };

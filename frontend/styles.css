@@ -70,6 +70,9 @@
 .field-error { display: block; margin-top: 5px; color: #81332e; font-weight: 500; }
 form [aria-invalid="true"] { border-color: #a33e37 !important; }
 .mobile-logout { display: none; }
+.profile > div, .page-heading > div { min-width: 0; }
+.profile strong, .page-heading p, .block-detail, .commitment-list li > span { overflow-wrap: anywhere; }
+.table-scroll { position: relative; }
 .calendar-panel-v2 { overflow: visible; min-width: 0; }
 .calendar-panel-v2 .calendar-hint { position: static; }
 .calendar-toggle { display: flex; gap: 4px; }
